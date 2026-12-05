@@ -500,8 +500,10 @@ ground for rest; landmarks are not selected as guaranteed indoor spawn shelters.
   and community centres offer residents' noticeboards. Reading costs five game minutes, once
   per site. MRT maps identify up to three public destinations within 400 m without facility
   availability. A residents' noticeboard names 5–12 nearby places at once (seeded per board,
-  within 800 m, widening to 1.2 / 1.6 km on thin streets; useful facilities and survival shops
-  first, nearer before farther), identity only; the most useful one also becomes a lead while the
+  within 800 m, widening to 1.2 / 1.6 km if the pool is too small or contains only homes).
+  Each available location type gets one pick before any type repeats, with HDB and other housing
+  sharing a turn. Within each round, useful facilities and survival shops take priority, then
+  nearer sites. The board reveals identities only. The most useful place also becomes a lead while the
   logbook has room. Reading does not grant live conditions, clear fog or bypass travel. A full
   logbook leaves an MRT map unread; a noticeboard still names places, just adds no lead.
 - **Reveal tour.** After a board or map names places, the guide takes the camera: it frames all

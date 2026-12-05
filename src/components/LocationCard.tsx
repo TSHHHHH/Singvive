@@ -130,7 +130,7 @@ function CardSplit({
     return (
       <div className="grid grid-cols-2 items-start gap-4">
         <div className="min-w-0">{info}</div>
-        <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2 [&>:not(button)]:col-span-full">
+        <div className="flex min-w-0 flex-col gap-2">
           {actions}
         </div>
       </div>
