@@ -17,10 +17,15 @@ export function LocalMapAction({ location }: { location: LocationState }) {
   const atCap = useGame(s => locality && s.explorationLeads.filter(lead => lead.completedDay === undefined).length >= 6);
   if (!locality && location.category !== 'residential' && location.category !== 'community') return null;
 
+  const label = locality
+    ? t(location.localMapRead ? 'ui.exploration.mapChecked' : 'ui.exploration.readLocality')
+    : t(location.localMapRead ? 'ui.exploration.boardChecked' : 'ui.exploration.readNoticeboard');
   return (
     <button type="button" onClick={readLocalMap} disabled={busy || location.localMapRead || atCap} className={BTN.secondary} {...tip(t('ui.exploration.readCost'))}>
-      <Icon name="action.logbook" /> {t(locality ? 'ui.exploration.readLocality' : 'ui.exploration.readNoticeboard')}
-      <BtnSub hint={!location.localMapRead && !atCap}>{t(location.localMapRead ? 'ui.exploration.alreadyRead' : atCap ? 'ui.exploration.tooManyLeads' : 'ui.exploration.readCost')}</BtnSub>
+      <Icon name="action.logbook" /> {label}
+      {!location.localMapRead && (
+        <BtnSub hint={!atCap}>{t(atCap ? 'ui.exploration.tooManyLeads' : 'ui.exploration.readCost')}</BtnSub>
+      )}
     </button>
   );
 }

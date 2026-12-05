@@ -834,7 +834,7 @@ Void decks keep their category-default `size` even though they now have outlines
 `scripts/bake-pois.mjs` imports `classifyOsm` straight from `src/game/poi.ts` (Node strips the
 `import type`), so classification logic lives in exactly one place — edit `poi.ts`, re-bake.
 
-The three curated OSM landmarks live separately in `src/game/data/landmarks.json`. Refresh just
+The seven curated OSM landmarks live separately in `src/game/data/landmarks.json`. Refresh just
 those footprints with `node scripts/bake-landmarks.mjs` (manual, networked, never part of build).
 `bakedPois.ts` merges them once before indexing the island bake; their stable OSM IDs and outlines
 therefore use the same save stripping and rehydration as ordinary sites. They add no runtime
@@ -842,7 +842,7 @@ request, wider geographic query, model loader or new map layer. Landmark complex
 and parts inside their footprint, while ordinary shops retain the single-building matching rule.
 The existing CARTO SkyPark feature lacks OSM's `min_height=193`; `map/landmarkGeometry.ts` applies
 a source- and feature-specific correction through feature-state, only while that field is missing.
-Try them in a fresh run near Marina Bay. Existing saves keep their generated neighbourhoods;
+The Esplanade, People’s Park Complex, Dragon Playground and Merlion use locally generated geometry in the existing ruin layer. Try them in a fresh run near Marina Bay, Chinatown or Lorong 6 Toa Payoh. Existing saves keep their generated neighbourhoods;
 the catalogue does not backfill sites into already-expanded cells.
 
 ### Deploying

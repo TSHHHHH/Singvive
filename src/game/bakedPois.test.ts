@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LANDMARK_POIS } from './landmarks';
 import revision from './data/poiRevision.json';
 
 const ring = [[1.3, 103.8], [1.301, 103.8], [1.3, 103.801]];
@@ -43,7 +44,7 @@ describe('split POI assets', () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ ...index, revision: 'old' })));
     const bake = await import('./bakedPois');
     await expect(bake.ensureBakeLoaded()).rejects.toThrow('revision');
-    await expect(bake.ensureBakeLoaded()).resolves.toHaveLength(5); // includes curated landmarks
+    await expect(bake.ensureBakeLoaded()).resolves.toHaveLength(index.pois.length + LANDMARK_POIS.length);
   });
   it('finishes successful cells before reporting a partial resume failure', async () => {
     const bake = await import('./bakedPois');

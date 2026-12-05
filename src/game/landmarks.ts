@@ -8,8 +8,8 @@ export const LANDMARK_POIS: RawPoi[] = catalog.pois.map((site) => ({
   outline: site.outline.map(([lat, lng]): [number, number] => [lat, lng]),
 }));
 
-/** A garden canopy does not provide enclosed shelter. */
-export const OPEN_LANDMARK_IDS: ReadonlySet<string> = new Set(['way/171979084']);
+/** The grove, playground and Merlion are outdoor sites. */
+export const OPEN_LANDMARK_IDS: ReadonlySet<string> = new Set(['way/171979084', 'way/657833523', 'way/182819157']);
 
 /** Curated identities win if a later island bake includes the same OSM way. */
 export function withLandmarks(pois: RawPoi[]): RawPoi[] {

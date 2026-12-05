@@ -246,6 +246,22 @@ describe('residents\' noticeboard', () => {
     expect(counts.has(NOTICEBOARD_MAX)).toBe(true);
   });
 
+  it('shares slots across available types even when the closest streets are all housing', () => {
+    const homes = Array.from({ length: 60 }, (_, i) => site(`home${i}`, 50 + i,
+      { category: i % 2 ? 'residential' : 'housing' }));
+    const locations = record(board, ...homes,
+      ...Array.from({ length: 6 }, (_, i) => site(`park${i}`, 950 + i, { category: 'park' })),
+      ...Array.from({ length: 6 }, (_, i) => site(`clinic${i}`, 1050 + i, { category: 'clinic' })));
+    for (let n = 0; n < 24; n++) {
+      const { revealIds } = readNoticeboard(`seed${n}`, locations, 'source', 1, []);
+      const counts = ['home', 'park', 'clinic'].map(prefix => revealIds.filter(id => id.startsWith(prefix)).length);
+      expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
+      expect(revealIds.length).toBeGreaterThanOrEqual(NOTICEBOARD_MIN);
+    }
+    const housingOnly = readNoticeboard('seed', record(board, ...homes), 'source', 1, []);
+    expect(housingOnly.revealIds).toHaveLength(readNoticeboard('seed', locations, 'source', 1, []).revealIds.length);
+  });
+
   it('skips known, visited, waypoint and evac sites and widens its radius when the street is thin', () => {
     const locations = record(board,
       site('known', 50, { identified: true }), site('seen', 60, { discovered: true }),

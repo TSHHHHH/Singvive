@@ -142,7 +142,7 @@ export function findExplorationLeads(
 /** How many places one residents' noticeboard names (inclusive). */
 export const NOTICEBOARD_MIN = 5;
 export const NOTICEBOARD_MAX = 12;
-/** Radii tried in turn until the board can name at least NOTICEBOARD_MIN places. */
+/** Search farther if the local pool is too small or contains only homes. */
 const NOTICEBOARD_RADII_M = [800, 1200, 1600] as const;
 /** Of the places named, this many (the most useful) also become logbook leads. */
 const NOTICEBOARD_LEADS = 1;
@@ -154,12 +154,16 @@ export interface NoticeboardReading {
   leads: ExplorationLead[];
 }
 
+function noticeboardCategory(category: PoiCategory): PoiCategory {
+  return category === 'residential' ? 'housing' : category;
+}
+
 /**
  * A residents' board names 5–12 nearby places at once: identity only, never
  * danger, stock or ownership. The count and picks are fixed per seed and
- * board, so a reload or another day cannot reroll them. Useful places
- * (reported facilities, survival shops) and nearer ones are named first;
- * the most useful also become logbook leads while there is room.
+ * board, so a reload or another day cannot reroll them. Each category gets
+ * one pick per round, with useful places and nearer sites preferred within
+ * each round. The best useful pick can also become a logbook lead.
  */
 export function readNoticeboard(
   seed: string, locations: Record<string, LocationState>, sourceId: string,
@@ -181,13 +185,21 @@ export function readNoticeboard(
   let pool: typeof all = [];
   for (const radius of NOTICEBOARD_RADII_M) {
     pool = all.filter(c => c.d <= radius);
-    if (pool.length >= want) break;
+    if (pool.length >= want && pool.some(c => noticeboardCategory(c.loc.category) !== 'housing')) break;
   }
   const ranked = rng.shuffle(pool).map(c => ({ ...c, facility: localFacilityFor(seed, c.loc) }));
   const tier = (c: typeof ranked[number]) => (c.facility ? 2 : 0) + (SURVIVAL_CATEGORIES.has(c.loc.category) ? 1 : 0);
   // Stable sort keeps the seeded shuffle within each tier and distance band.
   ranked.sort((a, b) => tier(b) - tier(a) || Math.floor(a.d / 400) - Math.floor(b.d / 400));
-  const picked = ranked.slice(0, want);
+  // Number each category's candidates in priority order. Stable sorting puts
+  // every first choice before any second choice, and so on until slots fill.
+  const categoryCounts = new Map<PoiCategory, number>();
+  const picked = ranked.map(candidate => {
+    const category = noticeboardCategory(candidate.loc.category);
+    const round = categoryCounts.get(category) ?? 0;
+    categoryCounts.set(category, round + 1);
+    return { ...candidate, round };
+  }).sort((a, b) => a.round - b.round).slice(0, want);
   if (!picked.length) return none;
   const slots = Math.max(0, 6 - existing.filter(lead => lead.completedDay === undefined).length);
   const leads = picked
