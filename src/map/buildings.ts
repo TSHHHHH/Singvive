@@ -17,6 +17,7 @@ import { cityBlocks, type BlockGeometry } from './cityBlocks';
 import { cityDamage, hash01 } from './cityDamage';
 import { campEntrance, FactionCamps } from './factionCamps';
 import { landmarkBaseHeight } from './landmarkGeometry';
+import { hasSignatureModel, isEsplanadeHall, signaturePieces } from './signatureLandmarks';
 import { REVEAL_MS } from './revealMotion';
 
 /**
@@ -472,7 +473,7 @@ export class BuildingEngine {
   roofHeights(standingOnly = false): ReadonlyMap<string, number> {
     const out = new Map<string, number>();
     for (const [id, h] of this.roofs) {
-      const standing = !standingOnly || this.siteFeatures.get(id)?.some((feature) => this.rise.get(feature)?.to === 1);
+      const standing = !standingOnly || (hasSignatureModel(id) ? this.rise.get(id)?.to === 1 : this.siteFeatures.get(id)?.some((feature) => this.rise.get(feature)?.to === 1));
       out.set(id, standing ? this.roofOf(id, h) : 0);
     }
     return out;
@@ -480,7 +481,7 @@ export class BuildingEngine {
 
   private roofOf(id: string, h: number): number {
     const tier = this.sites.get(id)?.ruin ?? 0;
-    if (tier >= 2 && this.ruinShown.has(id)) return this.ruinCache.get(id)?.top ?? 0;
+    if (this.ruinShown.has(id)) return this.ruinCache.get(id)?.top ?? 0;
     return h * stumpFactor(id, tier);
   }
 
@@ -718,7 +719,13 @@ export class BuildingEngine {
     }
     const gone = [...this.sites.keys()].some((id) => !next.has(id));
     this.sites = next;
-    if (fresh) this.matchSites();
+    for (const site of sites) {
+      if (hasSignatureModel(site.id)) this.index.set(site.id, { lat: site.lat, lng: site.lng, h: 0, part: false });
+    }
+    if (fresh) {
+      this.matchSites();
+      this.updateReveal(false);
+    }
     this.camps.update(next.values(), this.live, this.campEntrances);
     this.pickRuins();
     this.applySiteStates();
@@ -735,6 +742,7 @@ export class BuildingEngine {
     if (!top || top.id === undefined) return null;
     if (top.layer.id === RUINS_LAYER) {
       const { site, owner } = top.properties as { site?: unknown; owner?: unknown };
+      if (typeof site === 'string' && hasSignatureModel(site) && !this.rise.get(site)?.to) return null;
       if (typeof site === 'string') return this.sites.has(site) ? { kind: 'site', id: site } : null;
       const known = typeof owner === 'string' || typeof owner === 'number' ? this.index.get(owner) : undefined;
       return known ? { kind: 'building', lat: known.lat, lng: known.lng } : null;
@@ -854,7 +862,16 @@ export class BuildingEngine {
 
     }
     const first = this.index.size === 0;
+    for (const site of this.sites.values()) {
+      if (hasSignatureModel(site.id)) next.set(site.id, { lat: site.lat, lng: site.lng, h: 0, part: false });
+    }
     this.index = next;
+    // A landmark can appear before its basemap tiles, or span several tiles.
+    // Match newly loaded pieces too, even if the first tile contained none.
+    for (const site of this.sites.values()) {
+      if (hasSignatureModel(site.id)) this.tried.delete(site.id);
+    }
+    this.matchSites(loaded);
     this.markDamage(cityBlocks(loaded));
     this.shadowGeometryRevision++;
     this.pickDamage(true);
@@ -879,7 +896,7 @@ export class BuildingEngine {
         this.shadowHeightRevision++;
         this.rise.set(id, { from: want, to: want, start: now, v: want });
         this.rising.delete(id);
-        map.setFeatureState({ source: this.src, sourceLayer: this.sl, id }, { rise: want });
+        if (!hasSignatureModel(id)) map.setFeatureState({ source: this.src, sourceLayer: this.sl, id }, { rise: want });
         this.risePieces(id, want);
       } else {
         const v = cur?.v ?? 0;
@@ -904,7 +921,7 @@ export class BuildingEngine {
       const t = Math.min(1, (now - r.start) / REVEAL_MS);
       const e = 1 - (1 - t) ** 3; // ease-out: quick start, soft landing
       r.v = t >= 1 ? r.to : r.from + (r.to - r.from) * e;
-      this.map.setFeatureState({ source: this.src, sourceLayer: this.sl, id }, { rise: r.v });
+      if (!hasSignatureModel(id)) this.map.setFeatureState({ source: this.src, sourceLayer: this.sl, id }, { rise: r.v });
       this.risePieces(id, r.v);
       if (t >= 1) this.rising.delete(id);
     }
@@ -932,7 +949,7 @@ export class BuildingEngine {
    * on a podium are separate buildings and must not be claimed just for
    * sitting inside it), plus any building parts inside the footprint.
    */
-  private matchSites() {
+  private matchSites(loaded?: ReturnType<MlMap['querySourceFeatures']>) {
     const map = this.map;
     if (this.destroyed || map.getZoom() < LOD_ZOOM || !map.isSourceLoaded(this.src)) return;
     const view = map.getBounds();
@@ -940,7 +957,7 @@ export class BuildingEngine {
     if (!pending.length) return;
 
     const boxes: Box[] = [];
-    for (const f of map.querySourceFeatures(this.src, { sourceLayer: this.sl })) {
+    for (const f of loaded ?? map.querySourceFeatures(this.src, { sourceLayer: this.sl })) {
       const props = f.properties as Record<string, unknown>;
       const h = Number(props.render_height ?? props.height ?? NaN);
       if (!Number.isFinite(h) || h <= 0) continue;
@@ -965,6 +982,10 @@ export class BuildingEngine {
         const [x0, y0, x1, y1] = box.b;
         const area = Math.max(1e-12, (x1 - x0) * (y1 - y0));
         if (sb && ring) {
+          if (isEsplanadeHall(site.id, (y0 + y1) / 2, (x0 + x1) / 2)) {
+            parts.push(box);
+            continue;
+          }
           if (x1 < sb[0] || x0 > sb[2] || y1 < sb[1] || y0 > sb[3]) continue;
           const centreInside = pointInRing((x0 + x1) / 2, (y0 + y1) / 2, ring);
           // A curated landmark can be a whole complex (three towers or a
@@ -1007,7 +1028,7 @@ export class BuildingEngine {
       // A building claimed by an earlier site stays with it.
       const own = [...ids].filter((id) => !this.featureToSite.has(id));
       if (!own.length) continue;
-      this.siteFeatures.set(site.id, own);
+      this.siteFeatures.set(site.id, [...(this.siteFeatures.get(site.id) ?? []), ...own]);
       for (const id of own) this.featureToSite.set(id, site.id);
       this.roofs.set(site.id, best);
       changed = true;
@@ -1032,7 +1053,7 @@ export class BuildingEngine {
       const tier = s.ruin ?? 0;
       const color = tier ? mixHex(s.color, SCORCH_COLOR, SCORCH_BY_TIER[tier]) : s.color;
       // A broken model stands in for the box, which lies flat under it.
-      const ruin = tier >= 2 && this.ruinShown.has(site) ? 0 : stumpFactor(site, tier);
+      const ruin = this.ruinShown.has(site) ? 0 : stumpFactor(site, tier);
       for (const id of ids) want.set(id, { color, ruin });
     }
     for (const id of [...this.applied.keys()]) {
@@ -1108,6 +1129,12 @@ export class BuildingEngine {
     for (const [id, s] of this.sites) {
       const ids = this.siteFeatures.get(id);
       const h = this.roofs.get(id) ?? 0;
+      if (hasSignatureModel(id)) {
+        if (metresBetween(live.lat, live.lng, s.lat, s.lng) <= range) {
+          sites.push([-1, { key: id, ids: [id], h, site: id, tier: s.ruin }]);
+        }
+        continue;
+      }
       if ((s.ruin ?? 0) < 2 || !ids || h < RUIN_MIN_H) continue;
       const d = metresBetween(live.lat, live.lng, s.lat, s.lng);
       if (d <= range) sites.push([d, { key: id, ids, h, site: id, tier: s.ruin }]);
@@ -1177,6 +1204,16 @@ export class BuildingEngine {
   };
 
   private makeRuin(w: Wreck): RuinModel | null {
+    const site = w.site && this.sites.get(w.site);
+    if (site && hasSignatureModel(site.id)) {
+      const pieces = signaturePieces(site, w.tier ?? 0);
+      const top = Math.max(...pieces.map(p => p.top));
+      this.roofs.set(site.id, top);
+      return { top, parts: [], owner: site.id, pieces: pieces.map(p => ({
+        type: 'Feature', id: this.nextPieceId++, geometry: { type: 'Polygon', coordinates: p.poly },
+        properties: { site: site.id, kind: p.kind, base: p.base, top: p.top, finish: p.finish },
+      })) };
+    }
     const polys: Polygon[] = [];
     const filter = ['in', ['id'], ['literal', w.ids]] as unknown as FilterSpecification;
     for (const f of this.map.querySourceFeatures(this.src, { sourceLayer: this.sl, filter })) {
@@ -1242,7 +1279,7 @@ export class BuildingEngine {
       const model = this.ruinCache.get(key);
       if (!model) continue;
       shown.set(key, model);
-      const ids = key.startsWith('b:') ? [model.owner] : this.siteFeatures.get(key) ?? [];
+      const ids = key.startsWith('b:') || hasSignatureModel(key) ? [model.owner] : this.siteFeatures.get(key) ?? [];
       for (const id of ids) if (id !== undefined) this.wreckOf.set(id, key);
     }
     // Send only the models that came, went or were rebuilt. A full setData
@@ -1267,9 +1304,9 @@ export class BuildingEngine {
       const rise = riseOf.get(key) ?? 0;
       const tint = this.pieceTint(key);
       for (const f of model.pieces) {
-        const props = f.properties as { kind: RuinKind; rise?: number; color?: string };
+        const props = f.properties as { kind: RuinKind; finish?: string; rise?: number; color?: string };
         props.rise = rise;
-        if (tint) props.color = tint.color(props.kind);
+        if (tint) props.color = tint.color(props.kind, props.finish);
       }
       this.pieceBaked.set(key, rise);
       if (tint) this.colorBaked.set(key, tint.key);
@@ -1303,12 +1340,13 @@ export class BuildingEngine {
   }
 
   /** How a model's pieces are coloured: their own shade, a site's colour mixed in. */
-  private pieceTint(key: string): { key: string; color: (kind: RuinKind) => string } | null {
+  private pieceTint(key: string): { key: string; color: (kind: RuinKind, finish?: string) => string } | null {
     const s = key.startsWith('b:') ? null : this.sites.get(key);
     if (!s && !key.startsWith('b:')) return null;
     return {
       key: s?.color ?? 'city',
-      color: (kind) => (s && !isRuinDetail(kind) ? mixHex(RUIN_COLORS[kind], s.color, RUIN_SITE_TINT) : RUIN_COLORS[kind]),
+      color: (kind, finish = RUIN_COLORS[kind]) => (s && !isRuinDetail(kind)
+        ? mixHex(finish, s.color, hasSignatureModel(key) ? 0.14 : RUIN_SITE_TINT) : finish),
     };
   }
 
@@ -1323,8 +1361,8 @@ export class BuildingEngine {
       // Written state wins over the baked property, so compare against it first.
       if ((this.ruinApplied.get(key) ?? this.colorBaked.get(key)) === tint.key) continue;
       for (const f of model.pieces) {
-        const kind = (f.properties as { kind: RuinKind }).kind;
-        this.map.setFeatureState({ source: RUINS_SOURCE, id: f.id as number }, { color: tint.color(kind) });
+        const { kind, finish } = f.properties as { kind: RuinKind; finish?: string };
+        this.map.setFeatureState({ source: RUINS_SOURCE, id: f.id as number }, { color: tint.color(kind, finish) });
       }
       this.ruinApplied.set(key, tint.key);
     }

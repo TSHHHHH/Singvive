@@ -14,10 +14,10 @@ describe('curated OSM landmarks', () => {
   it('merges each landmark once, preserving the ordinary bake objects', () => {
     const ordinary: RawPoi = { osmId: 'node/test', name: 'Shop', category: 'convenience', lat: 1.3, lng: 103.8 };
     const merged = withLandmarks([ordinary, { ...LANDMARK_POIS[0], name: 'SkyPark' }]);
-    expect(merged).toHaveLength(4);
+    expect(merged).toHaveLength(LANDMARK_POIS.length + 1);
     expect(merged[0]).toBe(ordinary);
     expect(withLandmarks(merged)).toEqual(merged);
-    expect(new Set(merged.map((p) => p.osmId)).size).toBe(4);
+    expect(new Set(merged.map((p) => p.osmId)).size).toBe(merged.length);
   });
 
   it('keeps ground-level arrivals on the committed walkable map and inside their footprints', async () => {
@@ -31,7 +31,7 @@ describe('curated OSM landmarks', () => {
     }
   });
 
-  it('retains all three landmarks in dense neighbourhoods without raising the 220-site cap', () => {
+  it('retains all curated landmarks in dense neighbourhoods without raising the 220-site cap', () => {
     const ordinary: RawPoi[] = Array.from({ length: 240 }, (_, i) => ({
       osmId: `node/${i}`, name: `Shop ${i}`, category: 'convenience',
       lat: 1.286 + Math.floor(i / 16) * 0.0002, lng: 103.859 + (i % 16) * 0.0002,
@@ -61,7 +61,7 @@ describe('curated OSM landmarks', () => {
     const { locationsForSave, rehydrateLocationOutlines } = await import('./persistRun');
     await ensureBakeLoaded();
     const raw = await bakedPoisNear(1.284, 103.86, 1500);
-    expect(raw.filter((p) => p.category === 'landmark')).toHaveLength(3);
+    expect(raw.filter((p) => p.category === 'landmark')).toHaveLength(5);
     const sites = buildLocations(new Rng('SAVE'), { lat: 1.284, lng: 103.86 }, LANDMARK_POIS);
     const locations = Object.fromEntries(sites.map((p) => [p.id, p]));
     const saved = locationsForSave(locations);

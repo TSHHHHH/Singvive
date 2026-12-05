@@ -388,10 +388,10 @@ currency, and the survivor is always moving — the map is explored, not surveye
 
 **POI categories → real-life resources** (Singapore-flavoured):
 
-Three curated landmarks — **Marina Bay Sands, ArtScience Museum and Supertree Grove** —
+Seven curated landmarks — **Marina Bay Sands, ArtScience Museum, Supertree Grove, Esplanade, People’s Park Complex, Toa Payoh Dragon Playground and the Merlion** —
 supplement the island bake. They use committed OSM footprints and the existing map's building
 parts, with no imported 3D models. They obey normal fog, discovery, travel and street-scavenging
-rules, and have priority within the same 220-site neighbourhood cap. Supertree Grove is outdoor
+rules, and have priority within the same 220-site neighbourhood cap. Supertree Grove, the Dragon Playground and the Merlion are outdoor
 ground for rest; landmarks are not selected as guaranteed indoor spawn shelters.
 
 | Category | Real examples | Yields | Base danger |
@@ -413,7 +413,7 @@ ground for rest; landmarks are not selected as guaranteed indoor spawn shelters.
 | MRT station | Rail / LRT stations | Way into the tunnels (see 3.8); light loot | 3 |
 | Industrial | Warehouses, factories | Tools, fuel, materials | 3 |
 | School | Schools, colleges | Canteen, sick bay, workshop; used as shelters | 3 |
-| Landmark | Marina Bay Sands, ArtScience Museum, Supertree Grove | Visitor bags, water, snacks, basic supplies | 3 |
+| Landmark | Marina Bay Sands, Esplanade, People’s Park Complex, Dragon Playground and others | Visitor bags, water, snacks, basic supplies | 3 |
 | Waypoint | Between-pin stops | Not a destination — whatever the road left behind | 2 |
 
 ### 3.2 Survivor — roles, attributes & traits
