@@ -32,6 +32,7 @@
     "bake:border": "node scripts/bake-border.mjs",
     "gen:rain-tile": "node scripts/gen-rain-tile.mjs",
     "preview": "vite preview",
+    "profile": "node scripts/bench-building-shadows.mjs",
     "deploy": "npm run build && wrangler deploy",
     "db:migrate": "wrangler d1 migrations apply singvive-scores --remote",
     "db:migrate:local": "wrangler d1 migrations apply singvive-scores --local",

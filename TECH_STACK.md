@@ -179,9 +179,7 @@ goes flat. MapLibre zoom is the old Leaflet zoom − 1 (the saved zoom key moved
   striping on sunlit walls. New geometry builds in 3 ms slices, and the layer reuses the building
   index's tile query. Changes to reveal height, damage, zoom or sun
   direction refresh the shadow map. The cutaway suspends shadows while it ghosts surrounding blocks.
-  With a local dev server running, `node scripts/bench-building-shadows.mjs http://localhost:5190`
-  measures a repeatable Orchard glide in desktop Edge. It reports the GPU, range, loaded casters,
-  frame-time percentiles with shadows off and on, and CPU time spent in the shadow layer.
+  See [Profiling 3D movement](#profiling-3d-movement) for the Orchard benchmark.
   Desktop 3D lighting samples the run clock every half game-hour. Daylight starts in the east at
   06:00, peaks at 48° elevation around 12:30 and fades in the west by 19:00. Sunlit ground is
   brighter so mid-rise shadows read against it. Night uses cool ambient lighting and skips the sun
@@ -627,6 +625,37 @@ visibility use feature-state. Culling/fog/caps still apply before creating featu
 selection at the cap can legitimately replace membership. `GameScreen` subscribes to the
 search nonce rather than the session object, so slot/progress-only replacements do not notify
 that subscription. Item reveals and other independently subscribed changes still can render it.
+
+### Profiling 3D movement
+
+Run `npm run profile` with Edge installed and network access for CARTO tiles. It starts a temporary
+Vite server in itch mode (no Worker), opens a fresh headless browser, and closes both on completion.
+To reuse a dev server, run `npm run profile -- http://localhost:5190`. Set `BROWSER_CHANNEL=chrome`
+to use Chrome. Defaults are a 1920×1080 viewport and Standard shadows. For example, in PowerShell
+you can compare both resolutions at the same window size.
+
+```powershell
+$env:PROFILE_VIEWPORT = '1920x1080'
+$env:SHADOW_QUALITY = 'on'
+npm run profile
+$env:SHADOW_QUALITY = 'high'
+npm run profile
+```
+
+The fixed-seed Orchard route moves the camera and building reveal disc about 146 m at 13:00.
+After warm-up, two passes in opposite configuration order collect 300 frames per row.
+Each row adds drawing work to the previous one. **base** hides the main extrusions, ruins and
+shadows. **buildings** adds native extrusions, **models** adds detailed ruins, and **full** adds
+shadows. Model generation and reveal updates stay enabled throughout. This isolates drawing
+on a warm map and does not simulate an entire trip, cold tile loads or travel pathfinding.
+
+Compare p95 and p99 frame intervals as well as average FPS. A 60 FPS frame has 16.7 ms,
+and `over33ms` counts intervals longer than 1/30 second. Intervals measure MapLibre render
+events in headless Edge. Reveal and shadow times measure main-thread elapsed time including
+any driver stalls. Calls and triangles cover the Three.js layer alone. Refreshes count frames
+that requested a shadow map redraw. Raw samples, loaded model counts, GPU and drawing buffer
+size go to `tmp/render-<timestamp>.json`. Repeat with the same browser, GPU and viewport on
+an idle machine before attributing small differences to a change.
 
 ### Phone and long-run profiling workflow
 

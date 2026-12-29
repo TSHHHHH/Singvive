@@ -197,7 +197,9 @@ export function installBuildingShadows(map: MlMap, engine: BuildingEngine, shado
     sun.shadow.dispose();
     renderer?.dispose();
   }
-  const layer: CustomLayerInterface = {
+  const layer: CustomLayerInterface & {
+    onProfileDraw?: (refresh: boolean, calls: number, triangles: number) => void;
+  } = {
     id: LAYER, type: 'custom', renderingMode: '3d',
     onAdd(_, gl) {
       try {
@@ -290,11 +292,16 @@ export function installBuildingShadows(map: MlMap, engine: BuildingEngine, shado
       try {
         renderer.resetState();
         renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-        if (renderer.shadowMap.needsUpdate) {
+        const refresh = renderer.shadowMap.needsUpdate;
+        if (refresh) {
           mapDepth = gl.getParameter(gl.DEPTH_RANGE) as Float32Array;
           gl.depthRange(0, 1);
         }
         renderer.render(scene, camera);
+        if (import.meta.env.DEV) {
+          const { calls, triangles } = renderer.info.render;
+          layer.onProfileDraw?.(refresh, calls, triangles);
+        }
       } catch (error) {
         failed = true;
         console.warn('Building shadows unavailable', error);
