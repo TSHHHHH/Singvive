@@ -31,6 +31,7 @@ try {
   const spawn = await page.evaluate(async quality => {
     const { useSettings } = await import('/src/game/settings.ts');
     useSettings.getState().setSetting('buildingShadows', quality);
+    useSettings.getState().setSetting('showGuideOnStart', 'off');
     const game = window.__game.getState();
     game.commitCharacter({
       name: 'Render benchmark', attributes: { strength: 5, dexterity: 5, endurance: 5, perception: 5, wits: 5 }, traitIds: [],
@@ -60,6 +61,12 @@ try {
     const gl = map.getCanvas().getContext('webgl2');
     const debug = gl.getExtension('WEBGL_debug_renderer_info');
     const samples = [];
+    let riseWrites = 0;
+    const setState = map.setFeatureState;
+    map.setFeatureState = function (target, state) {
+      if (target.source === 'ruins-3d-src' && 'rise' in state) riseWrites++;
+      return setState.call(this, target, state);
+    };
     const layer = map.getLayer('building-shadows').implementation;
     const original = layer.render;
     let counters;
@@ -89,6 +96,7 @@ try {
       visible('buildings-3d', mode !== 'base');
       let previous = await frame();
       for (let i = 0; i < 165; i++) {
+        riseWrites = 0;
         counters = { shadowMs: 0, refresh: false, calls: 0, triangles: 0 };
         const lng = 103.8318 + i * 0.000008;
         const start = performance.now();
@@ -97,7 +105,12 @@ try {
         map.jumpTo({ center: [lng, 1.3048] });
         const now = await frame();
         if (pass && i >= 15) {
-          samples.push({ mode, pass, i, frameMs: now - previous, revealMs, modelsLoaded: engine.ruinSent.size, ...counters });
+          let pieces = 0;
+          for (const model of engine.ruinSent.values()) {
+            pieces += model.pieces.length + (model.detail?.visible ? model.detail.pieces.length : 0);
+          }
+          samples.push({ mode, pass, i, frameMs: now - previous, revealMs, modelsLoaded: engine.ruinSent.size,
+            pieces, riseWrites, ...counters });
         }
         previous = now;
       }
@@ -128,7 +141,9 @@ try {
     const pct = p => round(sorted[Math.ceil(sorted.length * p) - 1]);
     summary[mode] = {
       fps: round(1000 / mean('frameMs')), medianMs: pct(.5), p95Ms: pct(.95), p99Ms: pct(.99),
+      overBudget60: rows.filter(s => s.frameMs > 1000 / 60).length,
       over33ms: rows.filter(s => s.frameMs > 1000 / 30).length,
+      piecesAvg: Math.round(mean('pieces')), riseWritesAvg: Math.round(mean('riseWrites')),
       revealAvgMs: round(mean('revealMs')), shadowAvgMs: round(mean('shadowMs')),
       refreshes: rows.filter(s => s.refresh).length,
       shadowCallsAvg: round(mean('calls')), shadowTrianglesAvg: Math.round(mean('triangles')),

@@ -34,6 +34,8 @@ import { dropCell } from './gridMetrics';
 import { EQUIP_SLOTS } from './equipSlots';
 import { isConsumableUsable } from './itemStatLines';
 import { ItemHoverCard } from './ItemHoverCard';
+import { ItemModelDialog } from './ItemModelDialog';
+import { hasModel } from './itemModelIds';
 import { ItemContextMenu, type ContextMenuAction } from './ItemContextMenu';
 import { Icon } from '../../icons/Icon';
 import { itemIcon } from './itemIcon';
@@ -194,6 +196,7 @@ export function InventoryInteractionProvider({ children }: { children: ReactNode
   hoverRef.current = hover;
   const pinTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [ctxMenu, setCtxMenu] = useState<CtxMenu | null>(null);
+  const [modelUid, setModelUid] = useState<string | null>(null);
   const pendingDrag = useRef<PendingDrag | null>(null);
   const dragRef = useRef<DragState | null>(null);
   dragRef.current = drag;
@@ -888,11 +891,19 @@ export function InventoryInteractionProvider({ children }: { children: ReactNode
   }, [dismissHover]);
   const discarding = drag?.target?.type === 'discard';
 
-  const itemActionsFor = (target: ItemInstance): ContextMenuAction[] => {
+  const itemActionsFor = (target: ItemInstance, modelOnly = false): ContextMenuAction[] => {
     const live = liveRef.current;
     const def = itemDef(target.defId);
     const slot = equippedSlotOf(target.uid);
     const actions: ContextMenuAction[] = [];
+    if (hasModel(target.defId)) {
+      actions.push({
+        id: 'inspect3d',
+        label: t('ui.inventory.inspect3d'),
+        onSelect: () => setModelUid(target.uid),
+      });
+    }
+    if (modelOnly) return actions;
     if (slot) {
       if (slot === 'firearm' && def.effect.kind === 'weapon' && def.effect.ranged && !def.effect.usesMagazine && !live.inCombat) {
         const gunCaliber = def.effect.caliber;
@@ -1025,10 +1036,11 @@ export function InventoryInteractionProvider({ children }: { children: ReactNode
   };
 
   const ctxInst = ctxMenu ? findInst(ctxMenu.uid) : null;
+  const modelItem = modelUid ? findInst(modelUid) : null;
   const ctxActions = ctxInst ? itemActionsFor(ctxInst) : [];
   const peekActions =
-    hoverInst && cardActions && hover?.pinned
-      ? itemActionsFor(hoverInst).map((a) => ({
+    hoverInst && hover?.pinned
+      ? itemActionsFor(hoverInst, !cardActions).map((a) => ({
           ...a,
           onSelect: () => {
             dismissHover();
@@ -1074,7 +1086,17 @@ export function InventoryInteractionProvider({ children }: { children: ReactNode
           </div>,
           document.body,
         )}
-      {hoverInst && hover && (
+      {modelItem && hasModel(modelItem.defId) && (
+        <ItemModelDialog
+          key={modelItem.defId}
+          model={modelItem.defId}
+          inst={modelItem}
+          equipment={equipment}
+          equipSlot={equippedSlotOf(modelItem.uid)}
+          onClose={() => setModelUid(null)}
+        />
+      )}
+      {!modelItem && hoverInst && hover && (
         <ItemHoverCard
           inst={hoverInst}
           equipment={equipment}

@@ -262,7 +262,7 @@ function FoundRow({
       onClick={() => {
         if (slot.uid) onTake(slot.uid);
       }}
-      className={`${rowBase} search-row-found search-find-fx--force-motion border transition-colors ${
+      className={`${rowBase} search-find-fx--force-motion border transition-colors ${
         hovered ? 'brightness-125' : ''
       }`}
       style={{
@@ -271,6 +271,9 @@ function FoundRow({
         borderColor: highlight === 'exotic' || def.exotic ? 'rgba(252,211,77,0.55)' : `${hex}66`,
       }}
     >
+      <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded">
+        <span className={`absolute inset-0 ${highlight ? 'search-row-glow' : 'search-row-sweep'}`} />
+      </span>
       <SearchFindRevealCell
         def={def}
         highlight={highlight}

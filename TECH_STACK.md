@@ -177,8 +177,10 @@ goes flat. MapLibre zoom is the old Leaflet zoom − 1 (the saved zoom key moved
   the live range exactly, while the shadow camera resizes in 64 m increments. Loaded footprints
   and visible ruin pieces share a batched mesh. Closed meshes cast from their back faces to avoid
   striping on sunlit walls. New geometry builds in 3 ms slices, and the layer reuses the building
-  index's tile query. Changes to reveal height, damage, zoom or sun
-  direction refresh the shadow map. The cutaway suspends shadows while it ghosts surrounding blocks.
+  index's tile query. The depth pass batches rise-only changes at 32 ms intervals and requests
+  a final repaint when movement ends. Receiver positions follow every frame. Changes to caster
+  geometry, damage, zoom height or sun direction refresh the shadow map immediately.
+  The cutaway suspends shadows while it ghosts surrounding blocks.
   See [Profiling 3D movement](#profiling-3d-movement) for the Orchard benchmark.
   Desktop 3D lighting samples the run clock every half game-hour. Daylight starts in the east at
   06:00, peaks at 48° elevation around 12:30 and fades in the west by 19:00. Sunlit ground is
@@ -192,7 +194,16 @@ goes flat. MapLibre zoom is the old Leaflet zoom − 1 (the saved zoom key moved
   bays over a multi-storey breach, with exposed steel and surviving banks of curtain-wall glass.
   Exposed outer walls carry broken
   window bands, and seeded clusters of vines hang from floor plates and roofs. These small
-  details share the building's rise and are excluded from shadow geometry. Models build within an 8 ms budget
+  details share the building's rise and are excluded from shadow geometry. Procedural windows,
+  glass, leaves and vines enter the map within 155 m of the camera centre and leave beyond 205 m.
+  Above zoom 16.75 these distances double per zoom level up to 2.5 times their base values.
+  Ordinary collapsed buildings enter the detailed model pool within 350 m of the survivor and
+  remain eligible to 400 m, subject to the existing sight and model budgets. Farther away
+  they retain their damaged basemap silhouettes. The engine
+  checks these thresholds on ruin selection and camera idle. Hidden details stay cached and
+  receive no rise writes. Signature landmarks retain all their pieces. The shadow pass reads
+  each ruin's current rise from the engine, including the initial value baked into the source.
+  Models build within an 8 ms budget
   per slice and are cached per site.
   Inside an HDB block the engine draws one amber **storey band** (`setFloorBand` /
   `clearFloorBand`, its own `storey-band` fill-extrusion layer, a collar stood 1.2 m off the
@@ -642,7 +653,7 @@ $env:SHADOW_QUALITY = 'high'
 npm run profile
 ```
 
-The fixed-seed Orchard route moves the camera and building reveal disc about 146 m at 13:00.
+The temporary browser skips the startup guide. The fixed-seed Orchard route moves the camera and building reveal disc about 146 m at 13:00.
 After warm-up, two passes in opposite configuration order collect 300 frames per row.
 Each row adds drawing work to the previous one. **base** hides the main extrusions, ruins and
 shadows. **buildings** adds native extrusions, **models** adds detailed ruins, and **full** adds
@@ -650,8 +661,10 @@ shadows. Model generation and reveal updates stay enabled throughout. This isola
 on a warm map and does not simulate an entire trip, cold tile loads or travel pathfinding.
 
 Compare p95 and p99 frame intervals as well as average FPS. A 60 FPS frame has 16.7 ms,
-and `over33ms` counts intervals longer than 1/30 second. Intervals measure MapLibre render
-events in headless Edge. Reveal and shadow times measure main-thread elapsed time including
+`overBudget60` counts intervals above 1/60 second and `over33ms` counts intervals longer than 1/30 second. Intervals measure MapLibre render
+events in the headless browser. `piecesAvg` counts ruin features in the source, including
+offscreen models. `riseWritesAvg` counts ruin feature-state height writes per frame.
+Reveal and shadow times measure main-thread elapsed time including
 any driver stalls. Calls and triangles cover the Three.js layer alone. Refreshes count frames
 that requested a shadow map redraw. Raw samples, loaded model counts, GPU and drawing buffer
 size go to `tmp/render-<timestamp>.json`. Repeat with the same browser, GPU and viewport on

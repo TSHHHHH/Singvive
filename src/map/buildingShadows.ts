@@ -14,6 +14,9 @@ const LAYER = 'building-shadows';
 const RECENTER_M = 48;
 const RANGE_STEP_M = 64;
 const MESH_BUDGET_MS = 3;
+// Only the caster depth pass may lag a rising edge. Receivers still draw at
+// the current height and camera transform on every frame.
+const HEIGHT_REFRESH_MS = 32;
 const ORIGIN = MercatorCoordinate.fromLngLat([103.82, 1.35]);
 const UNIT = ORIGIN.meterInMercatorCoordinateUnits();
 // East, north and up in metres. Premultiply in double precision before the GPU sees the matrix.
@@ -107,6 +110,8 @@ export function installBuildingShadows(map: MlMap, engine: BuildingEngine, shado
   let originLng = 0;
   let lastPolar = NaN;
   let lastBearing = NaN;
+  let lastRefresh = -Infinity;
+  let pendingHeight = false;
   let renderer: WebGLRenderer | undefined;
   let failed = false;
   // MapLibre reserves part of window-depth space for its ordered layers. Three's
@@ -241,6 +246,8 @@ export function installBuildingShadows(map: MlMap, engine: BuildingEngine, shado
       if (pending.length) dirty = buildPending() || dirty;
       if (!blocks.size) return;
       const zoomRise = Math.min(1, (zoom - LOD_ZOOM) / ZOOM_RISE_SPAN);
+      const immediate = dirty || zoomRise !== lastZoomRise || ruinRevision !== engine.shadowRuinRevision ||
+        light.polar !== lastPolar || light.bearing !== lastBearing;
       if (dirty || heightRevision !== engine.shadowHeightRevision || zoomRise !== lastZoomRise) {
         heightRevision = engine.shadowHeightRevision;
         lastZoomRise = zoomRise;
@@ -249,12 +256,12 @@ export function installBuildingShadows(map: MlMap, engine: BuildingEngine, shado
           const { block } = entry;
           // Only damage and tile changes invalidate the stump multiplier. Most
           // height changes are a few buildings rising at the rim of the disc.
-          if (!block.wreck && (ruinRevision !== engine.shadowRuinRevision || Number.isNaN(entry.ruin))) {
+          if (block.wreckKey === undefined && (ruinRevision !== engine.shadowRuinRevision || Number.isNaN(entry.ruin))) {
             const state = map.getFeatureState(block.target);
             entry.ruin = Number(state.ruin ?? state.wreckHidden ?? state.aruin ?? 1);
           }
-          const scale = zoomRise * (block.wreck
-            ? Number(map.getFeatureState(block.target).rise ?? 0)
+          const scale = zoomRise * (block.wreckKey !== undefined
+            ? engine.wreckRise(block.wreckKey)
             : engine.buildingRise(block.target.id) * entry.ruin);
           if (entry.scale !== scale) {
             dirty = true;
@@ -266,8 +273,15 @@ export function installBuildingShadows(map: MlMap, engine: BuildingEngine, shado
         }
         ruinRevision = engine.shadowRuinRevision;
       }
-      if (!standing) return;
-      if (dirty || light.polar !== lastPolar || light.bearing !== lastBearing) {
+      if (!standing) {
+        lastRefresh = -Infinity;
+        return;
+      }
+      const now = performance.now();
+      pendingHeight ||= dirty;
+      if (immediate || (pendingHeight && now - lastRefresh >= HEIGHT_REFRESH_MS)) {
+        pendingHeight = false;
+        lastRefresh = now;
         const polar = light.polar * Math.PI / 180;
         const bearing = light.bearing * Math.PI / 180;
         const halfHeight = maxHeight / 2;
@@ -285,6 +299,9 @@ export function installBuildingShadows(map: MlMap, engine: BuildingEngine, shado
         renderer.shadowMap.needsUpdate = true;
         lastPolar = light.polar;
         lastBearing = light.bearing;
+      } else if (pendingHeight) {
+        // A final rise can land between refreshes, even if the camera stops.
+        map.triggerRepaint();
       }
       material.opacity = light.opacity;
       camera.projectionMatrix.fromArray(input.defaultProjectionData.mainMatrix).multiply(model);

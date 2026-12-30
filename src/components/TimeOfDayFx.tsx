@@ -1,38 +1,21 @@
-import { memo, useEffect, useRef, useState } from 'react';
-import type { TimeOfDay } from '../game/types';
+import { memo } from 'react';
+import { useGame } from '../game/store';
+import type { TimeOfDay, WeatherKind } from '../game/types';
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { twilightFor } from '../map/atmosphere';
 
-/**
- * Diegetic light over the map. Independent of the weatherFx setting — dusk and
- * night are gameplay reads, not cosmetic rain. Static viewport gradients only
- * (same compositor rule as WeatherFx). A one-shot flash remounts on band change.
- */
-function TimeOfDayFxInner({ time }: { time: TimeOfDay }) {
-  const prev = useRef<TimeOfDay | null>(null);
-  const [flash, setFlash] = useState<{ nonce: number; band: TimeOfDay } | null>(null);
-
-  useEffect(() => {
-    if (prev.current === null) {
-      prev.current = time;
-      return;
-    }
-    if (prev.current === time) return;
-    prev.current = time;
-    setFlash((cur) => ({ nonce: (cur?.nonce ?? 0) + 1, band: time }));
-  }, [time]);
-
-  useEffect(() => {
-    if (!flash) return;
-    const t = window.setTimeout(() => setFlash(null), 750);
-    return () => window.clearTimeout(t);
-  }, [flash]);
-
-  const wash = time === 'night' ? 'tod-night' : time === 'dusk' ? 'tod-dusk' : null;
-  if (!wash && !flash) return null;
+/** Keep the gameplay night wash independent of weather and cosmetic twilight. */
+function TimeOfDayFxInner({ time, weather }: { time: TimeOfDay; weather: WeatherKind }) {
+  const hour = useGame((s) => Math.floor(s.hour * 4) / 4);
+  const still = useReducedMotion();
+  const { dawn, sunset } = twilightFor(hour, weather);
 
   return (
-    <div className="tod-root pointer-events-none absolute inset-0 z-[465] overflow-hidden">
-      {wash && <div className={wash} />}
-      {flash && <div key={flash.nonce} className={`tod-flash tod-flash-${flash.band}`} />}
+    <div className="tod-root pointer-events-none absolute inset-0 z-[465] overflow-hidden"
+      style={{ transitionDuration: still ? '0s' : '1.8s' }} aria-hidden>
+      <div className="tod-night" style={{ opacity: time === 'night' ? 1 : 0 }} />
+      <div className="tod-dawn" style={{ opacity: dawn }} />
+      <div className="tod-dusk" style={{ opacity: time === 'dusk' ? 0.25 + sunset * 0.75 : sunset }} />
     </div>
   );
 }

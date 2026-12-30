@@ -1,4 +1,77 @@
 {
   "version": 1,
-  "cues": {}
+  "cues": {
+    "hud.click": {
+      "file": "hud.click.wav"
+    },
+    "travel.steps": {
+      "file": "travel.steps.wav"
+    },
+    "search.rummage": {
+      "file": "search.rummage.wav"
+    },
+    "search.reveal": {
+      "file": "search.reveal.wav"
+    },
+    "search.rare": {
+      "file": "search.rare.wav"
+    },
+    "search.take": {
+      "file": "search.take.wav"
+    },
+    "dice.tumble": {
+      "file": "dice.tumble.wav"
+    },
+    "dice.land": {
+      "file": "dice.land.wav"
+    },
+    "combat.enemy.zombie": {
+      "file": "combat.enemy.zombie.wav"
+    },
+    "combat.swing": {
+      "file": "combat.swing.wav"
+    },
+    "combat.hit": {
+      "file": "combat.hit.wav"
+    },
+    "combat.hurt": {
+      "file": "combat.hurt.wav"
+    },
+    "combat.crit": {
+      "file": "combat.crit.wav"
+    },
+    "combat.kill": {
+      "file": "combat.kill.wav"
+    },
+    "gun.reload": {
+      "file": "gun.reload.wav"
+    },
+    "combat.shot": {
+      "file": "combat.shot.wav"
+    },
+    "vitals.hp.low": {
+      "file": "vitals.hp.low.wav"
+    },
+    "world.dawn": {
+      "file": "world.dawn.wav"
+    },
+    "world.dusk": {
+      "file": "world.dusk.wav"
+    },
+    "world.rain": {
+      "file": "world.rain.wav"
+    },
+    "world.shutter": {
+      "file": "world.shutter.wav"
+    },
+    "world.car_alarm": {
+      "file": "world.car_alarm.wav"
+    },
+    "world.gunfire": {
+      "file": "world.gunfire.wav"
+    },
+    "tunnel.loop": {
+      "file": "tunnel.loop.wav"
+    }
+  }
 }

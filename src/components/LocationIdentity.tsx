@@ -25,8 +25,8 @@ export function LocationIdentity({
       style={{ borderColor: color, background: `linear-gradient(110deg, ${color}18, transparent)` }}
       data-location-type={category ?? 'unknown'}
     >
-      <div className="pointer-events-none absolute right-2 top-3 -z-10 opacity-[0.12]" style={{ color }} aria-hidden>
-        <Icon name={category ? POI_CONFIG[category].icon : 'poi.unknown'} size={68} />
+      <div className="pointer-events-none absolute right-1.5 top-2 -z-10 opacity-[0.22]" style={{ color }} aria-hidden>
+        <Icon name={category ? POI_CONFIG[category].icon : 'poi.unknown'} size={78} />
       </div>
       <div className="pr-14">
         <div className="text-label uppercase" style={{ color }}>

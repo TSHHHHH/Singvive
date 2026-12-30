@@ -13,6 +13,7 @@ import { haversine } from '../game/overpass';
 import { visibilityOf } from '../game/fog';
 import { GuideMapAdapter } from '../guide/GuideMapAdapter';
 import { FogOverlay } from './FogOverlay';
+import { StreetScenery } from './StreetScenery';
 import type { ExploredCircle } from '../game/fog';
 import type { TravelAnim } from '../game/store';
 import { useGame } from '../game/store';
@@ -671,7 +672,7 @@ function SightLayers({
   sensed: RangeMotion;
   view3d: boolean;
   onEngine: (engine: BuildingEngine | null) => void;
-  poiLayer: Omit<PoiLayerProps, 'home' | 'blipRange'>;
+  poiLayer: Omit<PoiLayerProps, 'home' | 'blipRange' | 'seen'>;
   /** A trip is being planned (route preview up, not walking): the ring steps forward. */
   planning: boolean;
 }) {
@@ -683,7 +684,7 @@ function SightLayers({
       {/* Never hit-tested: the fills cover everywhere you can walk, so a
           clickable ring would swallow every ground pick inside your range. */}
       <RangeRing home={home} travelAnim={travelAnim} range={reach} planning={planning} />
-      <SensedPoiLayer {...poiLayer} home={sight} sensed={sensed} />
+      <SensedPoiLayer {...poiLayer} home={sight} sensed={sensed} seen={seen} />
     </>
   );
 }
@@ -1534,6 +1535,7 @@ const HazardRings = memo(function HazardRings({ hazards, pathIds }: { hazards: H
 
 interface PoiLayerProps {
   pois: Poi[];
+  seen: RangeMotion;
   home: { lat: number; lng: number };
   blipRange: number;
   selectedId: string | null;
@@ -1690,7 +1692,7 @@ const dotFade: ExpressionSpecification = [
 const NO_ROOFS: ReadonlyMap<string, number> = new Map();
 
 const PoiLayer = memo(
-  function PoiLayer({ pois, home, blipRange, selectedId, hereId, playerAtSite, onSelect, engine, worked, evacZoneId }: PoiLayerProps) {
+  function PoiLayer({ pois, home, seen, blipRange, selectedId, hereId, playerAtSite, onSelect, engine, worked, evacZoneId }: PoiLayerProps) {
     const map = useMapGL();
     const recognition = useGame(s => s.nearbyRecognition);
     const hinted = useRecognitionHint();
@@ -1882,6 +1884,7 @@ const PoiLayer = memo(
 
     return (
       <>
+        <StreetScenery home={home} radius={seen} looks={looks} view3d={!!engine} />
         {fadingBadges.map(({ item: { look: l }, removeAt }) => {
           const playerHere = playerAtSite && l.poi.id === hereId;
           return (
@@ -1909,6 +1912,7 @@ const PoiLayer = memo(
   },
   (prev, next) =>
     prev.home === next.home &&
+    prev.seen === next.seen &&
     prev.blipRange === next.blipRange &&
     prev.selectedId === next.selectedId &&
     prev.hereId === next.hereId &&
@@ -2191,7 +2195,7 @@ function GameMapInner({
 
       {/* ---- the sky, over everything on the map but under the chrome ---- */}
       <WeatherFx kind={weather} time={time} view3d={view3d} dom={weatherDom} />
-      <TimeOfDayFx time={time} />
+      <TimeOfDayFx time={time} weather={weather} />
 
       {/* ---- diegetic vignettes: the frame tells you how bad it is ---- */}
       {vitals.infected && <div className="vignette-infection pointer-events-none absolute inset-0 z-[450]" />}

@@ -1,5 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { BASE_ATMOSPHERE, LIGHT_FLOOR, atmosphereFor, mixAtmosphere, sunlightFor, tiltShare } from './atmosphere';
+import { BASE_ATMOSPHERE, LIGHT_FLOOR, atmosphereFor, mixAtmosphere, sunlightFor, tiltShare, twilightFor } from './atmosphere';
+
+describe('twilight colours', () => {
+  it('peaks at 06:30 and 18:30 and wraps with the run clock', () => {
+    expect(twilightFor(30.5, 'clear')).toEqual({ dawn: 1, sunset: 0 });
+    expect(twilightFor(18.5, 'clear')).toEqual({ dawn: 0, sunset: 1 });
+    for (const h of [0, 5.5, 7.5, 12, 17.5, 19.5]) {
+      expect(twilightFor(h, 'clear')).toEqual({ dawn: 0, sunset: 0 });
+    }
+    expect(twilightFor(6, 'clear').dawn).toBeCloseTo(0.5);
+    expect(twilightFor(18.5, 'thunderstorm').sunset).toBeCloseTo(0.2);
+  });
+
+  it('keeps the sun schedule and distinguishes blue dawn from warm sunset', () => {
+    const dawn = atmosphereFor('clear', 'day', 1, 6.5);
+    const dusk = atmosphereFor('clear', 'dusk', 1, 18.5);
+    const blue = (hex: string) => parseInt(hex.slice(5), 16);
+    expect(blue(dawn.horizon)).toBeGreaterThan(blue(dusk.horizon));
+    expect(atmosphereFor('clear', 'night', 1, 19).sun?.daylight).toBe(0);
+    expect(dawn.sun).toEqual(sunlightFor(6.5));
+  });
+});
 
 describe('desktop sunlight', () => {
   it('updates on half-hours and wraps with the run clock', () => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { fetchOnlineScores, type OnlineScore } from '../api/scores';
 import { ScoreBoard, ScoreBoardTabs } from '../components/ScoreBoard';
 import { useShallow } from 'zustand/react/shallow';
@@ -13,7 +13,10 @@ import { loadRun } from '../game/storage';
 import { formatClock } from '../game/survival';
 import { useClockFormat } from '../game/settings';
 
+const Prologue = lazy(() => import('../prologue/Prologue'));
+
 export function Menu() {
+  const [story, setStory] = useState(false);
   const { goToCharacter, continueRun, hasSavedRun, highScores } = useGame(
     useShallow((s) => ({
       goToCharacter: s.goToCharacter,
@@ -22,7 +25,7 @@ export function Menu() {
       highScores: s.highScores,
     })),
   );
-  const { t } = useT();
+  const { t, locale } = useT();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [howToPlayOpen, setHowToPlayOpen] = useState(false);
   const [tab, setTab] = useState<'world' | 'device'>('world');
@@ -64,8 +67,14 @@ export function Menu() {
     escaped: h.cause === 'Escaped Singapore by evac.',
   }));
 
+  if (story) return (
+    <Suspense fallback={<div className="p-6 text-read">{t('ui.common.loading')}</div>}>
+      <Prologue onExit={() => setStory(false)} />
+    </Suspense>
+  );
+
   return (
-    <div className="relative flex min-h-full items-center justify-center p-6">
+    <div className="relative flex h-full flex-col overflow-y-auto p-6">
       <MenuBackdrop start={saved?.scene ?? null} />
       {/* Language used to sit here as bare pills. It is the first row of the
           first Settings tab now, so a reader who cannot parse the UI still only
@@ -78,7 +87,7 @@ export function Menu() {
         <Icon name="action.settings" size={14} /> {t('ui.log.settings')}
       </button>
 
-      <div className="relative w-full max-w-md text-center">
+      <div className="relative mx-auto my-auto w-full max-w-md shrink-0 text-center">
         <h1 className="mb-1 text-banner text-signal drop-shadow">
           SINGVIVE
         </h1>
@@ -114,6 +123,10 @@ export function Menu() {
             }
           >
             {t('ui.menu.newSurvivor')}
+          </button>
+          <button onClick={() => setStory(true)} className="flex items-center justify-between gap-3 rounded-sm border border-signal/40 bg-black/60 px-5 py-3 text-read text-signal hover:bg-signal/10">
+            <span>{locale === 'zh-Hans' ? '最后的留言' : 'The Last Message'}</span>
+            <span className="text-label uppercase">{locale === 'zh-Hans' ? '序章教学' : 'Story tutorial'}</span>
           </button>
           {import.meta.env.MODE !== 'itch' && (
             <a

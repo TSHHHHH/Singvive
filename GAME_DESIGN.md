@@ -335,6 +335,21 @@ survivor conditions and relief operations above are fictional extrapolations.
 
 ---
 
+### Solo story tutorial — The Last Message
+
+The menu opens a separate, replayable practice scenario in Bishan. A brother and
+sister have sheltered in a stranger’s HDB flat for three nights. Mei goes looking
+for medicine, follows a lead to the doctor at the MRT and leaves three paper
+messages along the way. The outbreak happened months ago. No working phone
+network or lift is required.
+
+Six chapters introduce searching, hydration, inventory, travel, equipment,
+fight or flight, dressings, tunnel exits and the evacuation notice. Time advances
+on actions only. The map uses fixed practice sites. Combat outcomes, travel costs
+and the Braddell notice are scripted. Story choices affect supplies, time and
+dialogue. The practice checkpoint is independent of solo saves and scoring.
+Leaving through Menu retains it. Restart and completion clear the route.
+
 ## 2. Core Gameplay Loop
 
 ```

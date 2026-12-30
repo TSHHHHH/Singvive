@@ -49,7 +49,6 @@ import { REVEAL_MS } from './revealMotion';
 export const LOD_ZOOM = 15;
 /** Heights grow from 0 to full across this much zoom above LOD_ZOOM. */
 export const ZOOM_RISE_SPAN = 1;
-/** How long a building takes to rise out of the ground when revealed. */
 /** After tiles load, wait this long before indexing their buildings. */
 const INDEX_DEBOUNCE_MS = 300;
 /**
@@ -113,6 +112,13 @@ const RUIN_MIN_H = 6;
 /** Broken models for collapsed ordinary buildings, after the sites' own. */
 const MAX_WRECKS = 36;
 const REPICK_M = 25;
+// Keep fine decoration close to the camera. The wider exit band prevents
+// repeated source edits when the camera drifts around the boundary.
+const DETAIL_ENTER_M = 155;
+const DETAIL_EXIT_M = 205;
+// Distant collapses retain their native damaged silhouettes.
+const WRECK_ENTER_M = 350;
+const WRECK_EXIT_M = 400;
 /** The storey band: a lit collar round the block you are inside, at your row. */
 const BAND_SOURCE = 'storey-band-src';
 export const BAND_LAYER = 'storey-band';
@@ -164,7 +170,7 @@ type FeatureId = string | number;
 export interface ShadowBlock {
   target: { source: string; sourceLayer?: string; id: FeatureId };
   parts: { polygons: Polygon[]; base: number; top: number }[];
-  wreck: boolean;
+  wreckKey?: string;
 }
 
 export interface Site3d {
@@ -210,7 +216,7 @@ function heightExpr(base: boolean) {
     LOD_ZOOM,
     0,
     LOD_ZOOM + ZOOM_RISE_SPAN,
-    ['*', own, ['coalesce', ['feature-state', 'rise'], 0], ['coalesce', ['feature-state', 'ruin'], ['feature-state', 'wreckHidden'], ['feature-state', 'aruin'], 1]],
+      ['*', own, ['coalesce', ['feature-state', 'rise'], 0], ['coalesce', ['feature-state', 'shellScale'], 1], ['coalesce', ['feature-state', 'ruin'], ['feature-state', 'wreckHidden'], ['feature-state', 'aruin'], 1]],
   ] as unknown as number;
 }
 
@@ -247,6 +253,7 @@ interface RuinModel {
   signature?: string;
   tier?: DestructionTier;
   pieces: Feature[];
+  detail?: { pieces: Feature[]; visible: boolean; writtenRise?: number };
   /** Tallest piece: where the badge sits. */
   top: number;
   /** Building parts flattened with it (collapsed ordinary buildings only). */
@@ -336,6 +343,9 @@ export class BuildingEngine {
   private collapsed = new Map<FeatureId, BlockGeometry>();
   /** Buildings whose scorch / stump state is already on. */
   private ambient = new Map<FeatureId, number>();
+  private shells = new Map<FeatureId, FeatureId>();
+  private roofOverlaps = new Map<FeatureId, FeatureId>();
+  private shellScales = new Map<FeatureId, number>();
   private heightCorrected = new Set<FeatureId>();
   private lastPick: Disc | null = null;
 
@@ -374,7 +384,44 @@ export class BuildingEngine {
 
   /** The same live rise written to the native extrusion by updateReveal / stepRise. */
   buildingRise(id: FeatureId): number {
-    return this.rise.get(id)?.v ?? 0;
+    return (this.rise.get(id)?.v ?? 0) * (this.shellScales.get(id) ?? 1);
+  }
+
+  /** Keep native extrusions and shadow casters in sync. A fallen shell
+   * must never hide a wing that now projects above its roof. */
+  private syncShells() {
+    const target = (id: FeatureId) => ({ source: this.src, sourceLayer: this.sl, id });
+    const height = (id: FeatureId) => {
+      const state = this.map.getFeatureState(target(id));
+      return (this.index.get(id)?.h ?? 0) * Number(state.ruin ?? state.wreckHidden ?? state.aruin ?? 1);
+    };
+    const next = new Map<FeatureId, number>();
+    for (const [id, shell] of this.shells) {
+      if (this.rise.get(shell)?.v !== 1 || this.rise.get(shell)?.to !== 1) continue;
+      if (this.focus && this.featureToSite.get(id) === this.focus) continue;
+      if (height(shell) >= height(id)) next.set(id, 0);
+    }
+    for (const [id, shell] of this.roofOverlaps) {
+      if (this.rise.get(shell)?.v !== 1 || this.rise.get(shell)?.to !== 1) continue;
+      const h = height(id);
+      if (h > 0 && h === height(shell)) next.set(id, 1 - Math.min(0.01, 0.08 / h));
+    }
+    for (const id of this.shellScales.keys()) {
+      if (next.has(id)) continue;
+      this.map.removeFeatureState(target(id), 'shellScale');
+      this.shadowHeightRevision++;
+    }
+    for (const [id, shellScale] of next) {
+      if (this.shellScales.get(id) === shellScale) continue;
+      this.map.setFeatureState(target(id), { shellScale });
+      this.shadowHeightRevision++;
+    }
+    this.shellScales = next;
+  }
+
+  /** New models start with a baked rise until the first animation writes state. */
+  wreckRise(key: string): number {
+    return this.pieceRise.get(key) ?? this.pieceBaked.get(key) ?? 0;
   }
 
   /** Read tile fragments only when the loaded neighbourhood or ruin set changes. */
@@ -402,7 +449,7 @@ export class BuildingEngine {
       }
       const block: ShadowBlock = {
         target: { source: RUINS_SOURCE, id: model.pieces[0].id! },
-        wreck: true,
+        wreckKey: key,
         parts: model.pieces.flatMap(({ geometry, properties }) => {
           if (geometry.type !== 'Polygon' || !properties || isRuinDetail(properties.kind)) return [];
           const base = Number(properties.base);
@@ -429,7 +476,7 @@ export class BuildingEngine {
         const top = Number(p.render_height ?? p.height ?? 8);
         const base = landmarkBaseHeight(this.src, f.id, p) ?? Number(p.render_min_height ?? p.min_height ?? 0);
         if (!Number.isFinite(top) || !Number.isFinite(base) || top <= base) continue;
-        block = { target: { source: this.src, sourceLayer: this.sl, id: f.id }, wreck: false, parts: [{ polygons: [], base, top }] };
+        block = { target: { source: this.src, sourceLayer: this.sl, id: f.id }, parts: [{ polygons: [], base, top }] };
         blocks.set(f.id, block);
       }
       const polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
@@ -644,6 +691,7 @@ export class BuildingEngine {
   setFocus(siteId: string | null) {
     if (this.focus === siteId) return;
     this.focus = siteId;
+    this.syncShells();
     this.drawFocus();
   }
 
@@ -849,7 +897,7 @@ export class BuildingEngine {
       const at = anchorOf(f.geometry);
       if (!at) continue;
       const props = f.properties as Record<string, unknown>;
-      const h = Number(props.render_height ?? props.height ?? 0);
+      const h = Number(props.render_height ?? props.height ?? 8);
       if (!this.heightCorrected.has(f.id)) {
         const baseHeight = landmarkBaseHeight(this.src, f.id, props);
         if (baseHeight !== undefined) {
@@ -872,26 +920,28 @@ export class BuildingEngine {
       if (hasSignatureModel(site.id)) this.tried.delete(site.id);
     }
     this.matchSites(loaded);
-    this.markDamage(cityBlocks(loaded));
+    this.markDamage(cityBlocks(loaded, this.shells, this.roofOverlaps));
     this.shadowGeometryRevision++;
     this.pickDamage(true);
     // The first reveal (entering 3D, loading a run) is instant; tiles that
     // load later rise in.
-    this.updateReveal(first);
+    this.updateReveal(first, true);
   }
 
-  private updateReveal(instant: boolean) {
+  private updateReveal(instant: boolean, reindexed = false) {
     const map = this.map;
     if (this.destroyed || !this.live || !this.index.size || !map.getLayer(BUILDINGS_LAYER)) return;
     const cosLat = Math.cos((this.live.lat * Math.PI) / 180);
 
     const snap = instant || this.instant;
+    let changed = reindexed;
     const now = performance.now();
     for (const [id, c] of this.index) {
       const cur = this.rise.get(id);
       const curTo = cur?.to ?? 0;
       const want = inDisc(c.lat, c.lng, this.live, cosLat) ? 1 : 0;
       if (want === curTo) continue;
+      changed = true;
       if (snap) {
         this.shadowHeightRevision++;
         this.rise.set(id, { from: want, to: want, start: now, v: want });
@@ -904,6 +954,7 @@ export class BuildingEngine {
         this.rising.add(id);
       }
     }
+    if (changed) this.syncShells();
     this.publishRoofs();
     if (this.rising.size && !this.riseRaf) this.riseRaf = requestAnimationFrame(this.stepRise);
   }
@@ -911,20 +962,26 @@ export class BuildingEngine {
   private stepRise = (now: number) => {
     this.riseRaf = 0;
     if (this.destroyed || !alive(this.map) || !this.map.getLayer(BUILDINGS_LAYER)) return;
-    this.shadowHeightRevision++;
+    let changed = false;
     for (const id of this.rising) {
       const r = this.rise.get(id);
       if (!r) {
         this.rising.delete(id);
         continue;
       }
-      const t = Math.min(1, (now - r.start) / REVEAL_MS);
+      const t = Math.max(0, Math.min(1, (now - r.start) / REVEAL_MS));
       const e = 1 - (1 - t) ** 3; // ease-out: quick start, soft landing
-      r.v = t >= 1 ? r.to : r.from + (r.to - r.from) * e;
+      const next = t >= 1 ? r.to : r.from + (r.to - r.from) * e;
+      // Skip tiny ease-out steps, always committing the exact endpoint.
+      if (t < 1 && Math.abs(next - r.v) < 0.005) continue;
+      changed = true;
+      r.v = next;
       if (!hasSignatureModel(id)) this.map.setFeatureState({ source: this.src, sourceLayer: this.sl, id }, { rise: r.v });
       this.risePieces(id, r.v);
       if (t >= 1) this.rising.delete(id);
     }
+    if (changed) this.shadowHeightRevision++;
+    if (!this.rising.size) this.syncShells();
     if (this.rising.size) this.riseRaf = requestAnimationFrame(this.stepRise);
   };
 
@@ -932,6 +989,7 @@ export class BuildingEngine {
 
   private onIdle = () => {
     this.matchSites();
+    this.syncRuinDetail();
   };
 
   private ringOf(site: Site3d): LngLatPair[] | null {
@@ -1073,6 +1131,7 @@ export class BuildingEngine {
       this.shadowRuinRevision++;
       this.applied.set(id, key);
     }
+    this.syncShells();
     this.applyPieceStates();
   }
 
@@ -1144,7 +1203,7 @@ export class BuildingEngine {
       const c = this.index.get(block.shape);
       if (!c || block.members.some(member => this.featureToSite.has(member))) continue;
       const d = metresBetween(live.lat, live.lng, c.lat, c.lng);
-      if (d > range) continue;
+      if (d > range || d > (this.ruinShown.has(`b:${id}`) ? WRECK_EXIT_M : WRECK_ENTER_M)) continue;
       // Rank by apparent size: a row of nearby shop units must not consume
       // the entire detail budget ahead of a prominent tower in the same view.
       const priority = d / Math.min(4, Math.max(1, Math.sqrt(block.h / 12)));
@@ -1168,6 +1227,7 @@ export class BuildingEngine {
     }
     this.ruinWant = next;
     if (dropped) this.afterRuinChange();
+    else this.syncRuinDetail();
     if (!this.ruinTimer && next.some((w) => !this.ruinShown.has(w.key))) this.ruinTimer = setTimeout(this.pumpRuins, 0);
   }
 
@@ -1243,16 +1303,19 @@ export class BuildingEngine {
     }
     let top = 0;
     const owner = w.site ? null : w.ids[0];
-    const features = pieces.map((p): Feature => {
+    const features: Feature[] = [];
+    const details: Feature[] = [];
+    for (const p of pieces) {
       if (p.top > top) top = p.top;
-      return {
+      const target = isRuinDetail(p.kind) ? details : features;
+      target.push({
         type: 'Feature',
         id: this.nextPieceId++,
         geometry: { type: 'Polygon', coordinates: p.poly },
         properties: { site: w.site ?? null, owner, kind: p.kind, base: p.base, top: p.top },
-      };
-    });
-    return { pieces: features, top, parts, owner: w.ids[0] };
+      });
+    }
+    return { pieces: features, detail: { pieces: details, visible: false }, top, parts, owner: w.ids[0] };
   }
 
   /**
@@ -1290,6 +1353,10 @@ export class BuildingEngine {
     for (const [key, model] of this.ruinSent) {
       if (shown.get(key) === model) continue;
       for (const f of model.pieces) remove.push(f.id!);
+      if (model.detail?.visible) {
+        for (const f of model.detail.pieces) remove.push(f.id!);
+        model.detail.visible = false;
+      }
       this.ruinSent.delete(key);
       this.pieceBaked.delete(key);
       this.colorBaked.delete(key);
@@ -1313,17 +1380,54 @@ export class BuildingEngine {
       add.push(...model.pieces);
       this.ruinSent.set(key, model);
     }
-    if (remove.length || add.length) {
-      (this.map.getSource(RUINS_SOURCE) as GeoJSONSource | undefined)?.updateData({ remove, add });
-    }
     // Feature-state outlives source updates (it lives on the source, keyed by
     // id), and piece ids are never reused, so only a model whose written state
     // is stale (its building moved while it was hidden) needs writing.
     for (const [key, v] of riseOf) {
-      if ((this.pieceRise.get(key) ?? this.pieceBaked.get(key)) !== v) this.setPieceRise(key, v);
+      this.setPieceRise(key, v);
     }
+    this.syncRuinDetail(add, remove);
     this.applySiteStates();
     this.publishRoofs();
+  }
+
+  /** Only change decoration on a repick or settled camera, never per rise frame.
+   * Signature landmarks keep their complete geometry in the structural list. */
+  private syncRuinDetail(add: Feature[] = [], remove: (string | number)[] = []) {
+    const map = this.map;
+    if (this.ruinSent.size) {
+      const centre = map.getCenter();
+      const detailScale = Math.min(2.5, Math.max(1, 2 ** (map.getZoom() - 16.75)));
+      for (const [key, model] of this.ruinSent) {
+        const detail = model.detail;
+        if (!detail?.pieces.length || model.owner === undefined) continue;
+        const at = this.index.get(model.owner) ?? this.sites.get(key);
+        if (!at) continue;
+        const distance = metresBetween(centre.lat, centre.lng, at.lat, at.lng);
+        const visible = distance <= (detail.visible ? DETAIL_EXIT_M : DETAIL_ENTER_M) * detailScale;
+        if (visible === detail.visible) continue;
+        detail.visible = visible;
+        if (!visible) {
+          for (const f of detail.pieces) remove.push(f.id!);
+          continue;
+        }
+        const rise = this.wreckRise(key);
+        // A previous feature-state overrides properties even after removal.
+        for (const f of detail.pieces) {
+          const props = f.properties as { kind: RuinKind; rise: number; color: string };
+          props.rise = rise;
+          props.color = RUIN_COLORS[props.kind];
+          if (detail.writtenRise !== undefined && detail.writtenRise !== rise) {
+            map.setFeatureState({ source: RUINS_SOURCE, id: f.id! }, { rise });
+          }
+          add.push(f);
+        }
+        if (detail.writtenRise !== undefined) detail.writtenRise = rise;
+      }
+    }
+    if (remove.length || add.length) {
+      (map.getSource(RUINS_SOURCE) as GeoJSONSource | undefined)?.updateData({ remove, add });
+    }
   }
 
   /** Pieces rise with the building they stand in for. */
@@ -1333,9 +1437,16 @@ export class BuildingEngine {
   }
 
   private setPieceRise(key: string, rise: number) {
+    if (this.wreckRise(key) === rise) return;
+    const model = this.ruinSent.get(key);
+    if (!model) return;
     this.pieceRise.set(key, rise);
-    for (const f of this.ruinCache.get(key)?.pieces ?? []) {
+    for (const f of model.pieces) {
       this.map.setFeatureState({ source: RUINS_SOURCE, id: f.id as number }, { rise });
+    }
+    if (model.detail?.visible) {
+      for (const f of model.detail.pieces) this.map.setFeatureState({ source: RUINS_SOURCE, id: f.id! }, { rise });
+      model.detail.writtenRise = rise;
     }
   }
 

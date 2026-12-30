@@ -161,6 +161,19 @@ export function lightingHour(hour: number): number {
   return Math.floor((((hour % 24) + 24) % 24) * 2) / 2;
 }
 
+const TWILIGHT_CLARITY: Record<WeatherKind, number> = {
+  clear: 1, heat: 1, cloudy: 0.65, haze: 0.55, rain: 0.4, thunderstorm: 0.2,
+};
+
+/** Cosmetic two-hour windows, independent of the gameplay day/night boundaries. */
+export function twilightFor(hour: number, kind: WeatherKind) {
+  const h = ((hour % 24) + 24) % 24;
+  const peak = h < 12 ? 6.5 : 18.5;
+  const u = Math.max(0, 1 - Math.abs(h - peak));
+  const amount = u * u * (3 - 2 * u) * TWILIGHT_CLARITY[kind];
+  return { dawn: h < 12 ? amount : 0, sunset: h >= 12 ? amount : 0 };
+}
+
 /** An east-to-west arc over the game's 06:00–19:00 daylight window.
  * Cap noon elevation at 48° so a mid-rise still casts nearly its own height. */
 export function sunlightFor(hour: number): Sunlight {
@@ -215,6 +228,16 @@ export function atmosphereFor(kind: WeatherKind, time: TimeOfDay, strength: numb
     haze: mixHex(w.haze, t.air, t.ak),
   } : { ...w, light: liftLight(w.light) };
   if (hour === undefined) return air;
+  const { dawn, sunset } = twilightFor(hour, kind);
+  const glow = dawn + sunset;
+  if (glow > 0) {
+    const horizon = dawn ? '#ffc6a4' : '#ff9045';
+    air.sky = mixHex(air.sky, dawn ? '#39547c' : '#4c3b58', glow * 0.9);
+    air.horizon = mixHex(air.horizon, horizon, glow * 0.9);
+    air.haze = mixHex(air.haze, horizon, glow * 0.65);
+    air.hazeAlpha = lerp(air.hazeAlpha, Math.max(air.hazeAlpha, 0.32), glow);
+    air.light = liftLight(mixHex(air.light, dawn ? '#dceaff' : '#ffb578', glow * 0.7));
+  }
   const sun = sunlightFor(hour);
   if (!sun.daylight) return { ...air, sun, intensity: air.intensity * 0.55 };
   const warmth = (sun.polar - 42) / 31;
