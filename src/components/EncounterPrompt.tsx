@@ -160,7 +160,7 @@ export function EncounterPrompt({
           </span>
           {prose}
         </p>
-        <div className="flex flex-col gap-1">{choices}</div>
+        <div data-guide="encounter" className="flex flex-col gap-1">{choices}</div>
         {details}
       </div>
     );
@@ -180,7 +180,7 @@ export function EncounterPrompt({
           <p className="min-w-0 flex-1 whitespace-normal break-words">{prose}</p>
         </div>
 
-        <div className="mt-1.5 flex flex-col gap-1" style={{ paddingLeft: timeW }}>
+        <div data-guide="encounter" className="mt-1.5 flex flex-col gap-1" style={{ paddingLeft: timeW }}>
           {choices}
           {details}
         </div>

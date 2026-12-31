@@ -34,7 +34,7 @@ import { LocalMapAction } from './LocalMapAction';
 import { FactionDesk, FactionStrip } from './FactionDesk';
 import { BTN, tint } from './placeCardStyle';
 import { SEARCH_RISK_COLOR, searchRiskLevel, type SearchRiskLevel } from '../game/encounterOdds';
-import { disturbanceAt, hoursLeft } from '../game/disturbance';
+import { ActivityBadge } from './ActivityBadge';
 
 const SEARCH_RISK_KEY = {
   low: 'ui.location.searchRiskLow',
@@ -246,6 +246,7 @@ function UnknownCard({
       />
       <button
         disabled={energyLow || outOfRange || !!noDryRoute}
+        data-guide="travel"
         onClick={onTravel}
         className={BTN.primary}
       >
@@ -297,7 +298,7 @@ function StationCodes({ sel }: { sel: LocationState }) {
 function PlanTunnelsButton({ onPlan }: { onPlan: () => void }) {
   const { t } = useT();
   return (
-    <button type="button" onClick={onPlan} className={BTN.tinted} style={tint('#2bc4d9')} {...tip(t('ui.location.pickStation'))}>
+    <button type="button" data-guide="planner" onClick={onPlan} className={BTN.tinted} style={tint('#2bc4d9')} {...tip(t('ui.location.pickStation'))}>
       <Icon name="action.mrt" /> {t('ui.location.route')}
       <BtnSub hint>{t('ui.location.pickStation')}</BtnSub>
     </button>
@@ -560,13 +561,6 @@ function KnownCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [here, liveLoc, hour, day, activity, character, skills],
   );
-  // Why the odds are up: the disturbance this site sits in, if any.
-  const disturbedBy = useMemo(() => {
-    if (!here || !liveLoc) return null;
-    const now = (day - 1) * 24 + hour;
-    if (activity.cover?.locationId === liveLoc.id && activity.cover.until > now) return null;
-    return disturbanceAt(activity.zones ?? [], liveLoc.lat, liveLoc.lng, now);
-  }, [here, liveLoc, activity, day, hour]);
   const searchRiskRow =
     searchRisk === null || searchingHere ? null : (
       <LedgerRow
@@ -577,14 +571,6 @@ function KnownCard({
         <span style={{ color: SEARCH_RISK_COLOR[searchRiskLevel(searchRisk)] }}>
           {t(SEARCH_RISK_KEY[searchRiskLevel(searchRisk)])}
         </span>
-        {disturbedBy && (
-          <span className="ml-1.5 whitespace-nowrap text-hiss" data-disturbed-by={disturbedBy.kind}>
-            · {t('ui.disturbance.reason', {
-              what: t(`ui.disturbance.kind.${disturbedBy.kind}`),
-              h: hoursLeft(disturbedBy, (day - 1) * 24 + hour),
-            })}
-          </span>
-        )}
       </LedgerRow>
     );
 
@@ -679,7 +665,7 @@ function KnownCard({
           <Icon name="hdb.enterBlock" /> {t('ui.location.enterBlock')}
         </button>
       ) : (
-        <button disabled={sel.exhausted} onClick={onEnter} className={BTN.primary}>
+        <button data-guide="search" disabled={sel.exhausted} onClick={onEnter} className={BTN.primary}>
           {sel.exhausted
             ? t('ui.location.nothingLeftToSearch')
             : sel.cleared
@@ -737,6 +723,7 @@ function KnownCard({
           }
         />
 
+        <ActivityBadge id={sel.id} here={here} />
         {(sel.isMrtStation || faction) && (
           <div className="flex flex-col gap-2">
             <StationCodes sel={sel} />
@@ -795,6 +782,7 @@ function KnownCard({
         <div className="flex flex-col gap-2">
           <button
             disabled={energyLow || outOfRange || !!noDryRoute}
+            data-guide="travel"
             onClick={onTravel}
             className={BTN.primary}
           >
@@ -842,6 +830,7 @@ function KnownCard({
                 </>
               }
             />
+            <ActivityBadge id={sel.id} here={here} />
             {(sel.isMrtStation || faction) && (
               <div className="flex flex-col gap-2">
                 <StationCodes sel={sel} />

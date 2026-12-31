@@ -16,6 +16,7 @@ const MAX_W = {
   xl: 'max-w-xl',
   '2xl': 'max-w-2xl',
   '3xl': 'max-w-3xl',
+  wide: 'max-w-2xl lg:max-w-5xl lg:max-h-[92%] 2xl:max-w-[73rem] min-[2200px]:max-w-[92rem]',
 } as const;
 
 export interface ModalShellProps {

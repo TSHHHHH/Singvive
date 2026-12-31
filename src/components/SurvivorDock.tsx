@@ -18,9 +18,11 @@ import { useHeldWhileRolling } from '../ui/diceGate';
 
 /** Desktop dock. Body and pack stay together; the phone retains its tabs. */
 export function SurvivorDock({
-  sidePanel, onOpenGuide, load, menu,
+  sidePanel, onOpenGuide, load, menu, showBody = true, showPack = true,
 }: {
   sidePanel: string | null;
+  showBody?: boolean;
+  showPack?: boolean;
   onOpenGuide: (topic: GuideTopic) => void;
   load: LoadEffects | null;
   /** The one-row icon menu (panels, timeline, day logs, settings). */
@@ -45,7 +47,7 @@ export function SurvivorDock({
 
   return (
     <div className="space-y-2" data-survivor-dock>
-      <section aria-label={t('ui.dock.vitals')} className="sticky top-0 z-20 rounded-lg border border-white/15 bg-concrete-900 p-2.5 shadow-sm">
+      <section data-guide="vitals" aria-label={t('ui.dock.vitals')} className="sticky top-0 z-20 rounded-lg border border-white/15 bg-concrete-900 p-2.5 shadow-sm">
         <div className="grid grid-cols-2 gap-x-3 gap-y-2">
           <VitalMeter label={t('ui.condition.health')} icon="meter.health" value={totalHp(bodyParts)} max={totalMaxHp(bodyParts)}
             locked={totalMaxHp(bodyParts) - effectiveMaxHp(bodyParts)}
@@ -60,7 +62,7 @@ export function SurvivorDock({
           </div>
         </div>
         <div className="mt-2 border-t border-white/10 pt-2">
-          <AttributeRow />
+          {showBody && <AttributeRow />}
         </div>
         {heavy && !packOpen && (
           <div className="mt-2 flex flex-wrap gap-1.5 border-t border-white/10 pt-2" aria-live="polite">
@@ -74,12 +76,12 @@ export function SurvivorDock({
         )}
       </section>
       {menu}
-      <div ref={bodyRef} id="survivor-dock-body" className="scroll-mt-36">
+      <div hidden={!showBody} ref={bodyRef} id="survivor-dock-body" className="scroll-mt-36">
         <ConditionPanel onOpenGuide={onOpenGuide} showSurvivorStats={false} showMeters={false} showAttributes={false}
           compact collapsed={!bodyOpen}
           onToggle={() => setBodyOpen(!bodyOpen)} />
       </div>
-      <div ref={packRef} id="survivor-dock-pack" className="scroll-mt-36 rounded-lg border border-white/15 bg-black/15 p-2.5">
+      <div hidden={!showPack} ref={packRef} id="survivor-dock-pack" className="scroll-mt-36 rounded-lg border border-white/15 bg-black/15 p-2.5">
         <InventoryPanel layout="backpack" collapsed={!packOpen}
           onToggle={() => setPackOpen(!packOpen)} />
       </div>

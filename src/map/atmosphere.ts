@@ -17,7 +17,7 @@ import { alive } from './layers';
  * - **Depth haze.** At the run map's tilt the horizon is off screen, so
  *   distance is the top of the viewport. A DOM gradient there (see
  *   `WeatherFx`) thickens with the weather: haze swallows the far blocks,
- *   rain closes the view in, clear air barely shows it.
+ *   rain closes the view in, clear weather leaves it alone.
  *
  * Light and sky are shader uniforms, so changing them costs a repaint and no
  * re-tessellation. They only change when the weather or time of day does
@@ -58,18 +58,7 @@ export const BASE_ATMOSPHERE: Atmosphere = {
 
 /** Each weather at full strength, in daylight. */
 const WEATHER: Record<WeatherKind, Atmosphere> = {
-  // Equatorial noon: warm, bright, the far blocks just softening.
-  clear: {
-    sky: '#141a1c',
-    horizon: '#3a3a30',
-    fog: '#141a1c',
-    light: '#fff2da',
-    intensity: 0.5,
-    polar: 30,
-    haze: '#3a382c',
-    hazeAlpha: 0.22,
-    hazeReach: 0.32,
-  },
+  clear: BASE_ATMOSPHERE,
   // A lid of cloud: light from straight above, little contrast, grey distance.
   cloudy: {
     sky: '#16191c',
@@ -106,7 +95,7 @@ const WEATHER: Record<WeatherKind, Atmosphere> = {
     hazeAlpha: 0.66,
     hazeReach: 0.66,
   },
-  // Transboundary haze: an amber-brown soup that eats the distance whole.
+  // Transboundary haze: smoky distance behind the moving fog banks.
   haze: {
     sky: '#2a2216',
     horizon: '#5a4a30',
@@ -114,8 +103,8 @@ const WEATHER: Record<WeatherKind, Atmosphere> = {
     light: '#c8aa7c',
     intensity: 0.26,
     polar: 25,
-    haze: '#6a5638',
-    hazeAlpha: 0.68,
+    haze: '#756f61',
+    hazeAlpha: 0.5,
     hazeReach: 0.78,
   },
   // Furnace light from a low, hard sun; the air above the blocks gone orange.
@@ -243,9 +232,9 @@ export function atmosphereFor(kind: WeatherKind, time: TimeOfDay, strength: numb
   const warmth = (sun.polar - 42) / 31;
   const sky = mixHex('#678193', '#bd7854', warmth);
   const tint = sun.daylight * (0.24 + w.intensity * 0.46);
-  // On clear and hot days the far blocks lose contrast in humid maritime air.
+  // On hot days the far blocks lose contrast in humid maritime air.
   // Keep the foreground transparent and let rain, smoke and storms carry their own colours.
-  const humidity = (kind === 'clear' ? 1 : kind === 'heat' ? 0.8 : 0) * strength * sun.daylight;
+  const humidity = (kind === 'heat' ? 0.8 : 0) * strength * sun.daylight;
   const distanceColor = mixHex('#b6c4b9', '#d1ad8b', warmth);
   const horizon = mixHex(air.horizon, sky, tint + 0.13);
   const haze = mixHex(air.haze, sky, tint * 0.45);
@@ -346,6 +335,8 @@ export class AtmosphereDriver {
 
   /** Move to a new atmosphere; `instant` skips the tween (reduced motion). */
   set(target: Atmosphere, instant: boolean) {
+    // WeatherFx remounts the depth element when leaving clear weather.
+    this.onPitch();
     if (instant) {
       this.to = this.from = this.cur = target;
       this.tweenStart = 0;

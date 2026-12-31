@@ -42,7 +42,9 @@ import { normalizeExplorationLeads, type ExplorationLead } from './exploration';
 const RUN_KEY = 'singvive.run.v7'; // v7: in-run skills (+ wipe v6 continues)
 const SCORES_KEY = 'singvive.scores.v1';
 
+const STORY_KEY = 'singvive.prologue.run.v1';
 export interface SavedRun {
+  prologue?: import('./prologue').Prologue;
   character: Character;
   seed: string;
   spawn: { lat: number; lng: number; name: string };
@@ -76,7 +78,7 @@ export interface SavedRun {
   /** Retired v7 fields, normalized to null/steady baseline when loading. */
   groundZeroId?: string | null;
   hordeLevel: number;
-  /** Spatial disturbances and exploration memory; absent on older v7 saves. */
+  /** Site heat and temporary map incidents; absent on older v7 saves. */
   activity?: ActivityState;
   evacZoneId: string | null;
   evacDeadline: number | null;
@@ -139,7 +141,7 @@ export type SaveResult = 'ok' | 'quota' | 'unavailable';
  */
 export function saveRun(run: SavedRun): SaveResult {
   try {
-    localStorage.setItem(RUN_KEY, JSON.stringify(run));
+    localStorage.setItem(run.prologue ? STORY_KEY : RUN_KEY, JSON.stringify(run));
     return 'ok';
   } catch (err: unknown) {
     const quota =
@@ -218,11 +220,12 @@ function legacyInventoryReceipt(entry: GameLogEntry): boolean {
   return /^Prepared .+ at .+\.$/.test(entry.text);
 }
 
-export function loadRun(): SavedRun | null {
+export function loadRun(story = false): SavedRun | null {
   try {
-    const raw = localStorage.getItem(RUN_KEY);
+    const raw = localStorage.getItem(story ? STORY_KEY : RUN_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SavedRun;
+    if (story !== !!parsed.prologue) return null;
     // The retired island clock must never carry escalation into a resumed run.
     parsed.hordeLevel = BASE_ACTIVITY_PRESSURE * 100;
     parsed.groundZeroId = null;
@@ -305,9 +308,9 @@ export function loadRun(): SavedRun | null {
   }
 }
 
-export function clearRun(): void {
+export function clearRun(story = false): void {
   try {
-    localStorage.removeItem(RUN_KEY);
+    localStorage.removeItem(story ? STORY_KEY : RUN_KEY);
   } catch {
     /* ignore */
   }
@@ -372,7 +375,7 @@ export function importRunJson(text: string): boolean {
   if (!parsed || typeof parsed !== 'object') return false;
   const wrapper = parsed as Partial<RunExport>;
   const run = (wrapper.app === 'singvive' ? wrapper.run : parsed) as SavedRun | undefined;
-  if (!run || typeof run !== 'object') return false;
+  if (!run || typeof run !== 'object' || run.prologue) return false;
   if (
     !run.character ||
     typeof run.seed !== 'string' ||

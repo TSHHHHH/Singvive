@@ -1,24 +1,11 @@
 import { haversine } from './overpass';
 import { Rng } from './rng';
-import type { PoiCategory, WeatherKind } from './types';
-import { normalizeDisturbances, pruneDisturbances, type Disturbance } from './disturbance';
+import type { LocationState, WeatherKind } from './types';
 
-export type ActivityKind = 'player' | 'car_alarm' | 'gunfire' | 'shutter' | 'scavengers';
-export type ActivityEventKind = Exclude<ActivityKind, 'player'>;
-export type ActivityBand = 'quiet' | 'stirred' | 'hunting';
-
-export interface ActivitySource {
-  id: string;
-  lat: number;
-  lng: number;
-  radiusMeters: number;
-  intensity: number;
-  /** Absolute game hours; never wall-clock timestamps. */
-  createdAt: number;
-  expiresAt: number;
-  kind: ActivityKind;
-}
-
+export const BASE_ACTIVITY_PRESSURE = 0.42;
+export const HEAT_MULT = [1, 1.5, 2, 3] as const;
+const kinds = ['car_alarm', 'gunfire', 'shutter', 'scavengers'] as const;
+export type ActivityEventKind = typeof kinds[number];
 export interface ActivityEvent {
   id: string;
   kind: ActivityEventKind;
@@ -29,288 +16,122 @@ export interface ActivityEvent {
   resolved: boolean;
 }
 
+interface Heat { locationId: string; until: number }
 export interface ActivityState {
-  sources: ActivitySource[];
-  /** Persisted ordinal: attempts consume an ID even if no scene happens. */
   sequence: number;
-  eventClock: {
-    lastAt: number | null;
-    distanceM: number;
-    day: number;
-    count: number;
-    lastKind: ActivityEventKind | null;
-    /** Last attempted arrival, preventing loops around a doorway from farming scenes. */
-    anchorLat?: number;
-    anchorLng?: number;
-  };
-  event: ActivityEvent | null;
-  /** One-shot danger zones left by loud things (see disturbance.ts). */
-  zones: Disturbance[];
-  /**
-   * A car alarm is drawing everything to the car: the next search at this
-   * site ignores disturbances. Cleared by that search or when it runs out.
-   */
-  cover?: { locationId: string; until: number };
+  lastKind: ActivityEventKind | null;
+  lastAt: number | null;
+  events: (ActivityEvent & { locationId: string })[];
+  heat: Heat[];
+  recent: string[];
+  cover?: Heat;
 }
-
-type ActivityEmission = Pick<ActivitySource, 'lat' | 'lng' | 'radiusMeters' | 'intensity' | 'kind'>;
-interface ActivityExploration {
-  seed: string;
-  lat: number;
-  lng: number;
-  distanceM: number;
-  now: number;
-  weather: WeatherKind;
-  category?: PoiCategory | null;
-  /** Already inside a disturbance — a lone scavenger won't break cover here. */
-  disturbed?: boolean;
-}
-
-const MAX_SOURCES = 32;
-const SOURCE_HOURS = 6;
-const EVENT_HOURS = 1.5;
-const MAX_RADIUS_M = 2000;
-const MAX_GAME_HOUR = 10_000_000;
-const MAX_SEQUENCE = 1_000_000_000;
-const KINDS: readonly ActivityKind[] = ['player', 'car_alarm', 'gunfire', 'shutter', 'scavengers'];
-const EVENTS: readonly ActivityEventKind[] = ['car_alarm', 'gunfire', 'shutter', 'scavengers'];
-const SHOP_CATEGORIES: readonly PoiCategory[] = [
-  'supermarket', 'convenience', 'pharmacy', 'hardware', 'eatery', 'foodcourt', 'industrial',
-];
-
-export const BASE_ACTIVITY_PRESSURE = 0.42;
 
 export function freshActivity(): ActivityState {
-  return {
-    sources: [], sequence: 0,
-    eventClock: { lastAt: null, distanceM: 0, day: 1, count: 0, lastKind: null },
-    event: null,
-    zones: [],
-  };
+  return { sequence: 0, lastAt: null, lastKind: null, events: [], heat: [], recent: [] };
 }
 
-function nextSequence(state: ActivityState): number {
-  let sequence = state.sequence >= MAX_SEQUENCE ? 1 : state.sequence + 1;
-  while (state.sources.some((source) => source.id === `activity-${sequence}`)
-    || state.event?.id === `activity-${sequence}`) {
-    sequence = sequence >= MAX_SEQUENCE ? 1 : sequence + 1;
-  }
-  return sequence;
+export function heatAt(state: ActivityState, id: string, now: number) {
+  const entry = state.heat.find(h => h.locationId === id);
+  return entry ? Math.max(0, Math.min(3, Math.ceil(entry.until - now))) : 0;
 }
 
-function finite(value: unknown, min: number, max: number): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+export function raiseHeat(state: ActivityState, locationId: string, now: number, amount = 1): ActivityState {
+  const until = now + Math.min(3, heatAt(state, locationId, now) + amount);
+  const heat = state.heat.filter(h => h.locationId !== locationId && h.until > now);
+  return { ...state, heat: [...heat, { locationId, until }].slice(-24) };
 }
 
-function coordinates(lat: unknown, lng: unknown): boolean {
-  return finite(lat, -90, 90) && finite(lng, -180, 180);
-}
-
-function gameHour(value: unknown): value is number {
-  return finite(value, 0, MAX_GAME_HOUR);
-}
-
-function currentIntensity(source: ActivitySource, now: number): number {
-  const duration = source.expiresAt - source.createdAt;
-  if (duration <= 0 || now < source.createdAt || now >= source.expiresAt) return 0;
-  return source.intensity * ((source.expiresAt - now) / duration);
-}
-
-/** Quiet sources disappear entirely; merely reading the field never mutates it. */
 export function pruneActivity(state: ActivityState, now: number): ActivityState {
-  if (!gameHour(now)) return state;
-  const sources = state.sources.filter((source) => source.expiresAt > now);
-  const event = state.event && state.event.expiresAt > now ? state.event : null;
-  const zones = pruneDisturbances(state.zones ?? [], now);
+  const heat = state.heat.filter(h => h.until > now);
+  const events = state.events.filter(e => e.expiresAt > now);
   const cover = state.cover && state.cover.until > now ? state.cover : undefined;
-  if (sources.length === state.sources.length && event === state.event && zones === state.zones
-    && cover === state.cover) return state;
-  const next: ActivityState = { ...state, sources, event, zones };
-  if (cover) next.cover = cover; else delete next.cover;
-  return next;
+  if (heat.length === state.heat.length && events.length === state.events.length && cover === state.cover) return state;
+  return { ...state, heat, events, cover };
 }
 
-export function addActivity(state: ActivityState, emission: ActivityEmission, now: number): ActivityState {
-  if (!gameHour(now) || !coordinates(emission.lat, emission.lng)
-    || !Number.isFinite(emission.radiusMeters) || emission.radiusMeters <= 0
-    || !Number.isFinite(emission.intensity) || emission.intensity <= 0
-    || !KINDS.includes(emission.kind)) return state;
-  const live = pruneActivity(state, now);
-  const sequence = nextSequence(live);
-  const source: ActivitySource = {
-    ...emission, radiusMeters: Math.max(1, Math.min(MAX_RADIUS_M, emission.radiusMeters)),
-    intensity: Math.min(1, emission.intensity),
-    id: `activity-${sequence}`, createdAt: now, expiresAt: now + SOURCE_HOURS,
-  };
-  return { ...live, sequence, sources: [...live.sources, source].slice(-MAX_SOURCES) };
+const chances = { arrive: .05, search: .05, clear: .1, rest: .1, sleep: .2, fight: .12, shot: .15 };
+export type MajorAction = keyof typeof chances;
+type Site = Pick<LocationState, 'id' | 'lat' | 'lng' | 'category' | 'discovered'>;
+interface Action {
+  action: MajorAction;
+  seed: string;
+  now: number;
+  weather: WeatherKind;
+  night: boolean;
+  traitMod: number;
+  site: Site;
+  locations: Record<string, Site>;
 }
 
-/** Independent bounded contributions: overlap increases attention but never exceeds one. */
-export function activityAt(state: ActivityState, lat: number, lng: number, now: number): number {
-  if (!gameHour(now) || !coordinates(lat, lng)) return 0;
-  let quiet = 1;
-  for (const source of state.sources) {
-    const strength = currentIntensity(source, now);
-    if (strength <= 0) continue;
-    const distance = haversine(source.lat, source.lng, lat, lng);
-    if (distance >= source.radiusMeters) continue;
-    quiet *= 1 - strength * (1 - distance / source.radiusMeters);
+/** Roll once per committed action. Only previously visited sites can host a detour. */
+export function exploreActivity(state: ActivityState, input: Action): ActivityState {
+  const { site, now, action } = input;
+  let live = pruneActivity(state, now);
+  if (action === 'arrive') {
+    if (live.recent[0] === site.id) return live;
+    live = { ...live, recent: [site.id, ...live.recent.filter(id => id !== site.id)].slice(0, 24) };
   }
-  return Math.min(1, Math.max(0, 1 - quiet));
-}
+  if (live.events.length >= 3 || (live.lastAt !== null && now - live.lastAt < .5)) return live;
+  const sequence = live.sequence + 1;
+  const attempted = { ...live, sequence };
+  const rng = new Rng(input.seed).fork(`incident:${sequence}:${action}:${site.id}`);
+  const wet = input.weather === 'rain' || input.weather === 'thunderstorm';
+  const base = chances[action];
+  const hostile = base * .4 * HEAT_MULT[heatAt(live, site.id, now)]
+    * (input.night ? 1.3 : 1) * (wet ? .7 : 1) * Math.max(.25, 1 + input.traitMod);
+  const roll = rng.next();
+  if (roll >= hostile + base * .6) return attempted;
 
-export function activityPressure(state: ActivityState, lat: number, lng: number, now: number): number {
-  return BASE_ACTIVITY_PRESSURE + activityAt(state, lat, lng, now) * (1 - BASE_ACTIVITY_PRESSURE);
-}
-
-export function activityBand(level: number): ActivityBand {
-  return level < 0.12 ? 'quiet' : level < 0.5 ? 'stirred' : 'hunting';
-}
-
-/** Rate limits remember failed rolls, elapsed time and distance across saves. */
-export function exploreActivity(state: ActivityState, input: ActivityExploration): ActivityState {
-  const { lat, lng, now } = input;
-  if (!gameHour(now) || !coordinates(lat, lng) || !finite(input.distanceM, 0, 100_000)) return state;
-  const live = pruneActivity(state, now);
-  const day = Math.floor(now / 24) + 1;
-  const previous = live.eventClock;
-  // Small genuine travel segments count; the anchor gate prevents local loops farming rolls.
-  const distanceM = Math.min(2000, previous.distanceM + input.distanceM);
-  const eventClock: ActivityState['eventClock'] = {
-    ...previous, distanceM, day, count: day === previous.day ? previous.count : 0,
-  };
-  const anchored = coordinates(previous.anchorLat, previous.anchorLng);
-  const farEnough = !anchored || haversine(previous.anchorLat!, previous.anchorLng!, lat, lng) >= 250;
-  const cooldown = previous.lastAt === null || now - previous.lastAt >= 2;
-  const mayAttempt = !live.event && distanceM >= 250 && farEnough && cooldown && eventClock.count < 3;
-  if (!mayAttempt) {
-    if (!anchored) { eventClock.anchorLat = lat; eventClock.anchorLng = lng; }
-    if (JSON.stringify(eventClock) === JSON.stringify(previous)) return live;
-    return { ...live, eventClock };
-  }
-
-  const sequence = nextSequence(live);
-  const rng = new Rng(`${input.seed}::activity:${day}:${sequence}`);
-  eventClock.lastAt = now;
-  eventClock.distanceM = 0;
-  eventClock.anchorLat = lat;
-  eventClock.anchorLng = lng;
-  const attempted = { ...live, sequence, eventClock };
-  const storm = input.weather === 'thunderstorm';
-  const eligible = EVENTS.filter((kind) => {
-    if (kind === previous.lastKind) return false;
-    if (kind === 'gunfire') return !storm;
-    if (kind === 'shutter') return input.category != null && SHOP_CATEGORIES.includes(input.category);
-    if (kind === 'car_alarm') return input.category != null
-      && input.category !== 'park' && input.category !== 'waypoint';
-    // A lone scavenger only risks contact beside plausible cover, away from
-    // an already noisy area; a storm makes this quiet exchange impossible.
-    return !storm && input.category != null && input.category !== 'park'
-      && input.category !== 'waypoint' && !input.disturbed && activityAt(live, lat, lng, now) < 0.12;
+  const occupied = (id: string) => live.events.some(e => e.locationId === id);
+  const nearby = live.recent.map(id => input.locations[id]).filter(loc => {
+    if (!loc?.discovered || loc.id === site.id || occupied(loc.id)) return false;
+    const d = haversine(site.lat, site.lng, loc.lat, loc.lng);
+    return d >= 100 && d <= 500;
   });
-  if (eligible.length === 0 || !rng.chance(storm ? 0.35 : 0.55)) return attempted;
-  const kind = rng.weighted(eligible.map((kind) => [kind, kind === 'scavengers' ? 1 : 12] as const));
-  const id = `activity-${sequence}`;
-  // Distant shots reveal an audible point nearby, never a hidden location or POI.
-  const eventLat = kind === 'gunfire' ? lat + (rng.next() - 0.5) * 0.001 : lat;
-  const eventLng = kind === 'gunfire' ? lng + (rng.next() - 0.5) * 0.001 : lng;
-  const event: ActivityEvent = {
-    id, kind, lat: eventLat, lng: eventLng, createdAt: now,
-    expiresAt: now + EVENT_HOURS, resolved: false,
-  };
-  // The scene's danger is a disturbance zone the caller places, not a source here.
-  return {
-    ...attempted, event,
-    eventClock: { ...eventClock, count: eventClock.count + 1, lastKind: kind },
-  };
+  const target = nearby.length && (occupied(site.id) || rng.chance(.55)) ? rng.pick(nearby) : site;
+  if (occupied(target.id)) return attempted;
+  const pool: ActivityEventKind[] = roll < hostile ? ['gunfire', 'car_alarm']
+    : ['shutter', 'scavengers'];
+  const options = pool.filter(k => k !== live.lastKind
+    && (input.weather !== 'thunderstorm' || (k !== 'scavengers' && k !== 'gunfire'))
+    && (k !== 'shutter' || ['supermarket','convenience','pharmacy','hardware','eatery','foodcourt','industrial'].includes(target.category)));
+  if (!options.length) return attempted;
+  const kind = rng.pick(options);
+  const event = { id: `activity-${sequence}`, kind, locationId: target.id, lat: target.lat, lng: target.lng,
+    createdAt: now, expiresAt: now + 2, resolved: false };
+  const next = { ...attempted, events: [...live.events, event], lastAt: now, lastKind: kind };
+  return kind === 'scavengers' ? next : raiseHeat(next, target.id, now);
 }
 
-function record(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown> : null;
-}
+const validId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 256;
+const validKind = (v: unknown): v is ActivityEventKind => kinds.some(k => k === v);
 
-function validId(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0 && value.length <= 96;
-}
-
-function kind(value: unknown): value is ActivityKind {
-  return typeof value === 'string' && KINDS.includes(value as ActivityKind);
-}
-
-function eventKind(value: unknown): value is ActivityEventKind {
-  return kind(value) && value !== 'player';
-}
-
-function validTimes(value: Record<string, unknown>, now: number, maxLife: number): boolean {
-  return gameHour(value.createdAt) && gameHour(value.expiresAt)
-    && value.createdAt <= now && value.expiresAt > now
-    && value.expiresAt > value.createdAt && value.expiresAt <= value.createdAt + maxLife;
-}
-
-/** Missing v7 fields become quiet; malformed persisted data never becomes unbounded pressure. */
+/** Old v7 radius effects retire on load. Keep the seeded ordinal and valid site data. */
 export function normalizeActivity(value: unknown, now: number): ActivityState {
-  const saved = record(value);
-  if (!saved || !gameHour(now)) return freshActivity();
-  const sources: ActivitySource[] = [];
-  const seen = new Set<string>();
-  if (Array.isArray(saved.sources)) {
-    // Bound traversal as well as the result for oversized/untrusted saves.
-    for (const item of saved.sources.slice(0, 256)) {
-      const source = record(item);
-      if (!source || !validId(source.id) || seen.has(source.id)
-        || !coordinates(source.lat, source.lng) || !kind(source.kind)
-        || !finite(source.radiusMeters, 1, MAX_RADIUS_M)
-        || !finite(source.intensity, Number.MIN_VALUE, 1)
-        || !validTimes(source, now, SOURCE_HOURS)) continue;
-      seen.add(source.id);
-      sources.push({
-        id: source.id, lat: source.lat as number, lng: source.lng as number,
-        kind: source.kind, radiusMeters: source.radiusMeters, intensity: source.intensity,
-        createdAt: source.createdAt as number, expiresAt: source.expiresAt as number,
-      });
-    }
+  const state = freshActivity();
+  if (!value || typeof value !== 'object' || !Number.isFinite(now)) return state;
+  const v = value as Partial<ActivityState>;
+  if (typeof v.sequence === 'number' && Number.isSafeInteger(v.sequence) && v.sequence >= 0 && v.sequence < 1e10)
+    state.sequence = v.sequence;
+  if (validKind(v.lastKind)) state.lastKind = v.lastKind;
+  if (typeof v.lastAt === 'number' && v.lastAt >= 0 && v.lastAt <= now) state.lastAt = v.lastAt;
+  if (Array.isArray(v.recent)) state.recent = [...new Set(v.recent.slice(0, 24).filter(validId))];
+  const validHeat = (h: Heat | undefined): h is Heat => !!h && validId(h.locationId)
+    && Number.isFinite(h.until) && h.until > now && h.until <= now + 3;
+  if (validHeat(v.cover)) state.cover = { locationId: v.cover.locationId, until: v.cover.until };
+  if (Array.isArray(v.heat)) for (const h of v.heat.slice(0, 24)) {
+    if (validHeat(h) && !state.heat.some(x => x.locationId === h.locationId))
+      state.heat.push({ locationId: h.locationId, until: h.until });
   }
-  const clock = record(saved.eventClock);
-  const fallback = freshActivity();
-  const eventClock: ActivityState['eventClock'] = {
-    lastAt: clock && gameHour(clock.lastAt) && clock.lastAt <= now ? clock.lastAt : null,
-    distanceM: clock && finite(clock.distanceM, 0, 2000) ? clock.distanceM : 0,
-    day: clock && finite(clock.day, 1, Math.floor(now / 24) + 1) && Number.isInteger(clock.day)
-      ? clock.day : 1,
-    count: clock && finite(clock.count, 0, 3) && Number.isInteger(clock.count) ? clock.count : 0,
-    lastKind: clock && eventKind(clock.lastKind) ? clock.lastKind : null,
-  };
-  if (clock && coordinates(clock.anchorLat, clock.anchorLng)) {
-    eventClock.anchorLat = clock.anchorLat as number;
-    eventClock.anchorLng = clock.anchorLng as number;
+  if (Array.isArray(v.events)) for (const e of v.events.slice(0, 3)) {
+    if (!e || !validId(e.locationId) || !validId(e.id) || !validKind(e.kind) || e.resolved !== false
+      || !Number.isFinite(e.lat) || Math.abs(e.lat) > 90 || !Number.isFinite(e.lng) || Math.abs(e.lng) > 180
+      || !Number.isFinite(e.createdAt) || !Number.isFinite(e.expiresAt) || e.createdAt < 0
+      || e.createdAt > now || e.expiresAt <= now || e.expiresAt > e.createdAt + 2
+      || state.events.some(x => x.id === e.id || x.locationId === e.locationId)) continue;
+    state.events.push({ id: e.id, locationId: e.locationId, kind: e.kind, lat: e.lat, lng: e.lng,
+      createdAt: e.createdAt, expiresAt: e.expiresAt, resolved: false });
   }
-  let event: ActivityEvent | null = null;
-  const storedEvent = record(saved.event);
-  if (storedEvent && validId(storedEvent.id) && eventKind(storedEvent.kind)
-    && coordinates(storedEvent.lat, storedEvent.lng) && typeof storedEvent.resolved === 'boolean'
-    && validTimes(storedEvent, now, EVENT_HOURS)) {
-    event = {
-      id: storedEvent.id, kind: storedEvent.kind,
-      lat: storedEvent.lat as number, lng: storedEvent.lng as number,
-      createdAt: storedEvent.createdAt as number, expiresAt: storedEvent.expiresAt as number,
-      resolved: storedEvent.resolved,
-    };
-  }
-  let sequence = finite(saved.sequence, 0, MAX_SEQUENCE) && Number.isInteger(saved.sequence)
-    ? saved.sequence : fallback.sequence;
-  for (const id of [...seen, ...(event ? [event.id] : [])]) {
-    const ordinal = /^activity-(\d+)$/.exec(id);
-    const n = ordinal ? Number(ordinal[1]) : 0;
-    if (finite(n, 0, MAX_SEQUENCE)) sequence = Math.max(sequence, n);
-  }
-  const result: ActivityState = {
-    sources: sources.slice(-MAX_SOURCES), sequence: Math.max(sequence, sources.length), eventClock, event,
-    zones: normalizeDisturbances(saved.zones, now),
-  };
-  const cover = record(saved.cover);
-  if (cover && validId(cover.locationId) && finite(cover.until, now, now + 12)) {
-    result.cover = { locationId: cover.locationId as string, until: cover.until as number };
-  }
-  return result;
+  return state;
 }

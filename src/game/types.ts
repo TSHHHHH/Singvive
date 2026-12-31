@@ -154,6 +154,7 @@ export interface Trait {
   bleedingSelfStopDisabled?: boolean; // bleeding never self-heals
   cannotDropItems?: boolean; // hoarder: must consume or stash
   showSearchesRemaining?: boolean; // reveals POI search count
+  canSortBackpack?: boolean;
   lootValueMod?: number; // multiplier delta on loot value display/score
   legHealMod?: number; // multiplier delta on leg injury recovery speed
   /** Extra hours of minor-bleed clotting per hour ticked. */
@@ -823,6 +824,8 @@ export interface CombatContext {
   drops?: string[];
   /** road ambush on the approach — winning doesn't auto-search the site. */
   roadAmbush?: boolean;
+  /** An optional street encounter never grants access to the host site. */
+  streetIncident?: boolean;
   /** jumped mid-crossing in open ground — there is no site to search at all. */
   wilds?: boolean;
   /** the HDB unit this fight came out of — settled instead of a site search. */
@@ -872,6 +875,8 @@ export interface CombatState {
   /** 0..GAUGE_FULL. Whoever reaches the end first takes the next action. */
   playerGauge: number;
   enemyGauge: number;
+  /** A signature can only occur on the first enemy turn. */
+  opening?: 'spent' | 'interrupted';
   /** Who just acted — drives the flash on the track and the log bubble. */
   acting: 'player' | 'enemy' | null;
   /** Fight is frozen mid-track; the gauges stop moving. */

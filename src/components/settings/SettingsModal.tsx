@@ -36,7 +36,8 @@ export function SettingsModal({
     <ModalShell
       title={t('ui.settings.title')}
       onClose={onClose}
-      bodyClassName="flex min-h-0 flex-1 flex-col sm:flex-row"
+      maxWidth="wide"
+      bodyClassName="flex min-h-0 flex-1 flex-col sm:flex-row lg:[&>nav]:w-56 lg:[&>nav>button]:min-h-10"
     >
       <TabRail
         items={SETTINGS_TABS.map((x) => ({ id: x.id, label: settingTabLabel(x.id, locale) }))}
@@ -45,7 +46,7 @@ export function SettingsModal({
         ariaLabel={t('ui.settings.tabsAria')}
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div key={tab} className="min-h-0 flex-1 overflow-y-auto p-4 lg:p-6">
         {tab === 'data' ? (
           <SettingsDataTab />
         ) : (
@@ -57,7 +58,7 @@ export function SettingsModal({
                     {settingGroupLabel(sec.name, locale)}
                   </h4>
                 )}
-                <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-4 lg:gap-5 min-[2200px]:gap-8">
                   {sec.defs.map((def) => (
                     <SettingControl
                       key={def.key}

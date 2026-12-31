@@ -40,7 +40,6 @@ import { WeatherBadge } from '../components/WeatherBadge';
 import { SleepQualityIndicator } from '../components/SleepQualityIndicator';
 import { RestDialog } from '../components/RestDialog';
 import { ObjectiveBar } from '../components/ObjectiveBar';
-import { ActivityBadge } from '../components/ActivityBadge';
 import { NearbyRecognitionNotice } from '../components/NearbyRecognitionNotice';
 import { ObjectivesPanel } from '../components/ObjectivesPanel';
 import { tip } from '../components/tips';
@@ -52,6 +51,10 @@ import { GuideModal } from '../components/GuideModal';
 import { DiceRoll } from '../components/DiceRoll';
 import { GuideOverlay } from '../guide/GuideOverlay';
 import { useGuideInterrupts, useRevealTour } from '../guide/useRevealTour';
+import { StoryGuide } from '../prologue/StoryGuide';
+import { lessonHud } from '../prologue/hud';
+import { BISHAN, BRADDELL } from '../game/prologue';
+import { onStoryRoute, storyDestination } from '../prologue/story';
 import { useShownLog } from '../ui/diceGate';
 import { HowToPlayModal } from '../components/HowToPlayModal';
 import { LimbCoachModal } from '../components/LimbCoachModal';
@@ -96,7 +99,7 @@ import {
 } from '../game/character';
 import { EVAC_SCORE_BONUS } from '../game/goal';
 import { Rng } from '../game/rng';
-import { activityPressure, BASE_ACTIVITY_PRESSURE } from '../game/activity';
+import { BASE_ACTIVITY_PRESSURE } from '../game/activity';
 import {
   hazardsOnPath,
   hazardsAtPoint,
@@ -187,7 +190,7 @@ const PANEL_BUTTONS: SidePanel[] = (['inventory', 'craft', 'logbook', 'stats', '
 );
 
 function sidePanelLabelKey(id: SidePanel): string {
-  if (id === 'inventory') return 'ui.phone.stash';
+  if (id === 'inventory') return 'ui.inventory.gearAndStash';
   if (id === 'craft') return 'ui.phone.craft';
   if (id === 'logbook') return 'ui.phone.logbook';
   if (id === 'stats') return 'ui.phone.stats';
@@ -279,6 +282,7 @@ function tunnelDirections(
 }
 
 export function GameScreen() {
+  const prologue = useGame(s => s.prologue);
   const { locale, t } = useT();
   // Subscribing to the whole store meant every write re-rendered this screen —
   // including the log, which grows on almost every action and which nothing
@@ -317,8 +321,6 @@ export function GameScreen() {
     searchNonce,
     hdb,
     ghostOffer,
-    noisePulses,
-    disturbances,
     activity,
     evacZoneId,
     evacDeadline,
@@ -349,8 +351,6 @@ export function GameScreen() {
       searchNonce: s.pendingSearch?.nonce ?? null,
       hdb: s.hdb,
       ghostOffer: s.ghostOffer,
-      noisePulses: s.noisePulses,
-      disturbances: s.activity.zones,
       activity: s.activity,
       evacZoneId: s.evacZoneId,
       evacDeadline: s.evacDeadline,
@@ -370,6 +370,8 @@ export function GameScreen() {
       kills: s.kills,
     })),
   );
+  const [introduction, setIntroduction] = useState(0);
+  const hud = lessonHud(prologue, introduction, searchNonce !== null);
   const inCombat = useGame((s) => s.combat !== null);
   const awaitingStance = useGame((s) => s.combat?.awaitingStance ?? false);
   const mapAnnotations = useGame((s) => s.mapAnnotations);
@@ -416,7 +418,7 @@ export function GameScreen() {
   }, [mobileView]);
 
   useEffect(() => {
-    if (showGuideOnStart !== 'on') return;
+    if (prologue || showGuideOnStart !== 'on') return;
     setHowToPlayOpen(true);
     // Only auto-open once per GameScreen mount (entering / continuing a run).
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional mount-once
@@ -538,7 +540,10 @@ export function GameScreen() {
 
   // The map is memoised, so everything handed to it has to hold its identity
   // across renders it doesn't care about — otherwise it rebuilds every marker.
+  const scripted = onStoryRoute(prologue);
+  const destination = scripted ? storyDestination(prologue, items.some(i => i.defId === 'pipe_wrench')) : null;
   const pickGround = useCallback((lat: number, lng: number) => {
+    if (scripted) return;
     const reason = walkabilityOf(lat, lng);
     if (reason !== 'ok') {
       notify(unplayableMessage(reason, 'trek'), 'bad');
@@ -547,26 +552,33 @@ export function GameScreen() {
     setSelectedId(null);
     setTrekTarget({ lat, lng });
     setInspectorHereAt(null);
-  }, [notify]);
+  }, [notify, scripted]);
 
   const selectPoi = useCallback((loc: LocationState) => {
+    if (scripted && loc.id !== destination) return;
     setTrekTarget(null);
     setSelectedId(loc.id);
     setInspectorHereAt(null);
-  }, []);
+    if (loc.id === currentPositionId && isPhone && !scripted) setHereSheetOpen(true);
+  }, [scripted, destination, currentPositionId, isPhone]);
 
   const exhausted = meters.energy < 25;
   const infected = meters.infection >= 35;
   const mapVitals = useMemo(() => ({ exhausted, infected }), [exhausted, infected]);
 
-  const locationList = useMemo(() => Object.values(locations), [locations]);
+  const locationList = useMemo(() => {
+    if (!scripted) return Object.values(locations);
+    const ids = new Set([currentPositionId, destination, hud.objective ? BRADDELL : null]);
+    return [...ids].flatMap(id => id && locations[id] ? [locations[id]] : []);
+  }, [scripted, locations, currentPositionId, destination, hud.objective]);
 
   // ---- derived state -----------------------------------------------------
   // Everything below is recomputed from the store, not stored, and some of it
   // isn't cheap. It's memoised so that a purely local change — opening a panel,
   // switching mobile tabs — doesn't re-derive the weather, the walkable range
   // and the whole hazard field for nothing.
-  const sel = selectedId ? locations[selectedId] ?? null : null;
+  const sel = selectedId && (!scripted || selectedId === destination && selectedId !== currentPositionId)
+    ? locations[selectedId] ?? null : null;
 
   // Whatever the target card is about — a POI you're considering, or a patch of
   // open ground. Standing somewhere doesn't count: that's the "here" card, and
@@ -664,13 +676,8 @@ export function GameScreen() {
   // Quantised so energy ticks don't rewrite the veil's style every hour.
   const nightVeilAlpha = Math.round(veilAlpha(time, sight) * 20) / 20;
 
-  // Fresh disturbances add bounded local pressure above a steady surface baseline.
   const hazardPressure = BASE_ACTIVITY_PRESSURE;
-  const activityNow = (day - 1) * 24 + hour;
-  const pressureAt = useMemo(
-    () => (lat: number, lng: number) => activityPressure(activity, lat, lng, activityNow),
-    [activity, activityNow],
-  );
+  const pressureAt = useMemo(() => (_lat: number, _lng: number) => BASE_ACTIVITY_PRESSURE, []);
   const sensedHazards = useMemo(
     () =>
       sensedHazardField(
@@ -927,7 +934,7 @@ export function GameScreen() {
   // player flips to the map (src/ui/placeView.ts) -------------------------
   const placeSite = currentPositionId ? locations[currentPositionId] ?? null : null;
   const placeKey = placeKeyFor({ hdb, travelAnim, here: placeSite });
-  const placeOnMap = useShowingMap(placeKey);
+  const placeOnMap = useShowingMap(placeKey) && !(scripted && hdb);
   /** The landing strips are up (otherwise the run map shows from inside the block). */
   const blockShown = !!hdb && !placeOnMap;
   /** The faction window is up, camera on the site. */
@@ -943,20 +950,11 @@ export function GameScreen() {
   // ---- desktop HUD: rail shortcuts, timeline / ticker ---------------------
   const vw = useViewportWidth();
   const setSetting = useSettings((s) => s.setSetting);
-  const timelinePinned = useSetting('timelinePinned') === 'on';
+  const timelinePinned = useSetting('timelinePinned') === 'on' && hud.timeline;
   const reducedMotion = useReducedMotion();
-  const [activityFocus, setActivityFocus] = useState<{ id: string | null; nonce: number }>();
-  const openActivityTimeline = () => {
-    const state = useGame.getState();
-    const id = state.log.find((entry) => entry.activityEvent)?.activityEvent?.id ?? null;
-    setSidePanel(null);
-    if (isPhone) goToPhoneTab('log');
-    else setSetting('timelinePinned', 'on');
-    setActivityFocus((previous) => ({ id, nonce: (previous?.nonce ?? 0) + 1 }));
-  };
   const tlW = blockShown || siteShown ? Math.round(Math.max(320, Math.min(520, vw * 0.27))) : timelineWidth(vw);
   const dockSizing = useDockWidth(vw);
-  const railW = dockSizing.width;
+  const railW = hud.pack ? dockSizing.width : 0;
   const mapW = vw - railW;
   // Preserve the pin preference, but let idle history compact while a tool
   // needs the space. Live decisions still take priority over browsing panels.
@@ -1053,7 +1051,7 @@ export function GameScreen() {
   // fields and the contact gate. Camera keys are letters, arrows and +/-, so
   // nothing here overlaps them.
   const overlayOpen =
-    settingsOpen ||
+    !!mrtPlanner || settingsOpen ||
     dayLogsOpen ||
     !!guideTopic ||
     howToPlayOpen ||
@@ -1077,11 +1075,12 @@ export function GameScreen() {
       const i = RAIL_HOTKEYS.indexOf(e.key);
       if (i < 0 || i >= RAIL_KEYS_SHOWN.length) return;
       e.preventDefault();
-      activateRail(RAIL_KEYS_SHOWN[i]);
+      const tool = RAIL_KEYS_SHOWN[i];
+      if (hud.full || (hud.pack && (tool === 'inventory' || tool === 'timeline')) || (hud.craft && tool === 'craft')) activateRail(tool);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isPhone, overlayOpen, awaitingStance, activateRail]);
+  }, [isPhone, overlayOpen, awaitingStance, activateRail, hud.full, hud.pack, hud.craft]);
 
   // The here card shrinks to its title on request, and opens again wherever
   // you arrive next.
@@ -1138,7 +1137,7 @@ export function GameScreen() {
   const openStash = () => goToPhoneTab('inventory');
 
   const openPlanner = (toStationId?: string | null) => {
-    if (!here?.mrtStationId) return;
+    if (!here?.mrtStationId || searchNonce !== null || inCombat || pendingEvent || travelAnim) return;
     goToPhoneTab('map');
     setMrtPlanner({ fromStationId: here.mrtStationId, toStationId: toStationId ?? null });
   };
@@ -1184,7 +1183,7 @@ export function GameScreen() {
     onEnter: enter,
     onTunnel: () => {},
     onOpenStash: openStash,
-    onEnterBlock: hdbEnter,
+    onEnterBlock: scripted ? undefined : hdbEnter,
   };
 
   // Optional extraction goal + dual-path score.
@@ -1478,7 +1477,6 @@ export function GameScreen() {
             <CombatPanel onOpenGuide={setGuideTopic} />
           ) : (
             <LogPanel
-              activityFocus={activityFocus}
               onOpenSettings={() => setSettingsOpen(true)}
               onOpenDayLogs={() => setDayLogsOpen(true)}
               onFocusMap={focusStashOnMap}
@@ -1521,9 +1519,21 @@ export function GameScreen() {
 
   return (
     <InventoryInteractionProvider>
+    {prologue && <StoryGuide progress={prologue} selectedId={selectedId}
+      hud={hud} explain={() => setIntroduction(value => value + 1)}
+      phone={isPhone} mobileView={mobileView} panel={sidePanel} sheet={hereSheetOpen}
+      suspended={!!(mrtPlanner || settingsOpen || dayLogsOpen || guideTopic || howToPlayOpen || restOpen)}
+      onMap={() => goToPhoneTab('map')}
+      onFocus={id => {
+        const target = locations[id];
+        if (!target) return;
+        focusStashOnMap(target.lat, target.lng);
+        selectPoi(target);
+      }}
+    />}
     {/* data-combat-shake-root: CombatFx shakes this on desktop hits. */}
-    <div className={shellClass} style={{ '--survivor-rail-w': `${railW}px` } as CSSProperties} data-combat-shake-root="">
-      <PhoneStatusBar onOpenStatus={() => goToPhoneTab('hub')} weather={weather} onOpenActivity={openActivityTimeline} />
+    <div className={shellClass} style={{ '--survivor-rail-w': `${railW}px` } as CSSProperties} data-combat-shake-root="" data-story-map={hud.opening ? "opening" : !hud.travel ? "flat" : undefined}>
+      {hud.clock && <PhoneStatusBar clockOnly={!hud.vitals} tools={hud.body} onOpenStatus={() => goToPhoneTab('hub')} weather={weather} />}
 
       {/* Click map / timeline to dismiss any slide-out. Phone: leave the status
           bar and bottom nav clear so vitals stay readable and tabs stay usable. */}
@@ -1542,15 +1552,16 @@ export function GameScreen() {
            On desktop it also stacks above the slide-out so that panel tucks in
            behind it — opaque, so nothing shows through mid-slide. On mobile the
            slide-out covers the whole screen, so the rail stays below it. */}
-      <aside
+      {hud.clock && <aside
         data-inventory-zone
+        inert={!isPhone && !!mrtPlanner}
         style={{ transitionProperty: 'filter, opacity' }}
-        className={`relative flex-col border-white/10 bg-concrete-900/70 lg:z-[750] lg:flex lg:h-full lg:w-[var(--survivor-rail-w)] lg:shrink-0 lg:border-r lg:bg-concrete-900 ${
+        className={`relative flex-col border-white/10 bg-concrete-900/70 lg:z-[750] lg:flex ${hud.pack ? 'lg:h-full lg:w-[var(--survivor-rail-w)]' : 'lg:absolute lg:left-0 lg:top-0 lg:max-h-full lg:w-[min(22rem,33vw)] lg:border-b'} lg:shrink-0 lg:border-r lg:bg-concrete-900 ${
           mobileView === 'hub' ? show(true) : 'hidden'
-        } lg:flex ${backgrounded}`}
+        } lg:flex ${mrtPlanner ? 'lg:opacity-50' : backgrounded}`}
       >
         {/* --- time, day, weather, rest --- */}
-        {!isPhone && <DockResizeHandle {...dockSizing} />}
+        {!isPhone && hud.travel && <DockResizeHandle {...dockSizing} />}
         {/* One strip: day + phase over the time, then weather, surroundings,
             shelter and Rest. Labels that the icons already carry (the band
             name, the weather name) live in tooltips and aria labels. */}
@@ -1560,9 +1571,8 @@ export function GameScreen() {
             style={{ boxShadow: 'inset 0 0 12px rgba(0,0,0,.6)' }}
           >
             <DigitalClock day={day} hour={hour} band={time} variant="strip" />
-            <div className="hud-strip-tools ml-auto flex min-w-0 items-center gap-1">
+            {hud.rest && <div className="hud-strip-tools ml-auto flex min-w-0 items-center gap-1">
               <WeatherBadge weather={weather} compact />
-              <ActivityBadge onOpenTimeline={openActivityTimeline} />
               <SleepQualityIndicator preview={sleepPreview} />
               <button
                 onClick={() => setRestOpen(true)}
@@ -1573,14 +1583,14 @@ export function GameScreen() {
                 <Icon name="action.sleep" />
                 <span className="hud-strip-rest-label">{t('ui.game.rest')}</span>
               </button>
-            </div>
+            </div>}
           </div>
         </div>
 
         {/* --- who you are and what you're for: scrolls if the rail is short --- */}
-        <div className="min-h-0 flex-1 overflow-y-auto p-2.5 lg:[scrollbar-gutter:stable]" data-dock-scroll>
+        {hud.vitals && <div className="min-h-0 flex-1 overflow-y-auto p-2.5 lg:[scrollbar-gutter:stable]" data-dock-scroll>
           <div className="space-y-2.5">
-            <ObjectiveBar
+            {hud.objective && <ObjectiveBar
               compact={!isPhone}
               evacZoneName={evacZone?.name ?? null}
               evacDist={evacDist}
@@ -1593,12 +1603,12 @@ export function GameScreen() {
               onOpen={() => setSidePanel((p) => (p === 'objective' ? null : 'objective'))}
               intelNoteCount={intelNoteCount}
               rumourCount={rumourCount}
-            />
+            />}
 
             {isPhone ? (
               <>
                 <ConditionPanel onOpenGuide={setGuideTopic} />
-                <div className="grid grid-cols-2 gap-1.5">
+                {hud.full && <div className="grid grid-cols-2 gap-1.5">
                   {PANEL_BUTTONS.filter((id) => id === 'logbook' || id === 'stats' || id === 'skills').map((id) => {
                     const active = sidePanel === id;
                     return (
@@ -1611,16 +1621,17 @@ export function GameScreen() {
                       </button>
                     );
                   })}
-                </div>
+                </div>}
               </>
             ) : (
-              <SurvivorDock
+              <SurvivorDock showPack={hud.pack} showBody={hud.body}
                 sidePanel={sidePanel}
                 onOpenGuide={setGuideTopic}
                 load={load}
-                menu={
+                menu={hud.pack &&
                   <nav aria-label={t('ui.dock.tools')} className={`grid ${SKILLS_ENABLED ? 'grid-cols-8' : 'grid-cols-7'} gap-1`}>
                     {(['inventory', 'craft', 'logbook', 'stats', 'skills', 'timeline', 'dayLogs', 'settings'] as const).filter((id) => SKILLS_ENABLED || id !== 'skills').map((id) => {
+                      if (!hud.full && id !== 'inventory' && !(id === 'craft' && hud.craft) && id !== 'timeline') return null;
                       const utility = id === 'timeline' || id === 'dayLogs' || id === 'settings';
                       const active = id === 'timeline' ? timelinePinned : id === 'dayLogs' ? dayLogsOpen : id === 'settings' ? settingsOpen : sidePanel === id;
                       const label = t(utility ? `ui.hud.${id}` : sidePanelLabelKey(id));
@@ -1631,6 +1642,7 @@ export function GameScreen() {
                         <button
                           key={id}
                           type="button"
+                          data-guide={id}
                           onClick={() => activateRail(id)}
                           aria-pressed={active}
                           aria-keyshortcuts={railHotkey(id)}
@@ -1653,10 +1665,10 @@ export function GameScreen() {
               />
             )}
           </div>
-        </div>
+        </div>}
 
         {/* Desktop map controls; phone keeps these on its map surface. */}
-        {!isPhone && (
+        {!isPhone && hud.rail && !scripted && (
           <div className="flex shrink-0 items-center justify-between gap-2 border-t border-white/10 px-3 py-2" data-dock-map-controls>
             <div role="group" aria-label={t('ui.dock.mapView')} className="flex items-center gap-0.5 rounded bg-black/30 p-0.5">
               {(['2D', '3D'] as const).map((mode) => (
@@ -1688,7 +1700,7 @@ export function GameScreen() {
         {/* The two location slots used to be pinned here. They've moved to where
             they're actually about: the target floats over the marker it
             describes, and "here" sits at the foot of the timeline. */}
-      </aside>
+      </aside>}
 
       {/* ================= COLUMN 2: the slide-out =================
            Toggled from the rail's panel buttons, closable from its own header.
@@ -1713,11 +1725,11 @@ export function GameScreen() {
             <h3 className="text-read font-bold text-signal">
               {sidePanel && (
                 <>
-                  <Icon name={SIDE_PANEL_ICONS[sidePanel]} /> {t(sidePanelLabelKey(sidePanel))}
+                  <Icon name={sidePanel === 'inventory' && !isPhone ? 'slot.body' : SIDE_PANEL_ICONS[sidePanel]} /> {t(sidePanel === 'inventory' && isPhone ? 'ui.phone.stash' : sidePanelLabelKey(sidePanel))}
                 </>
               )}
             </h3>
-            <button
+            <button data-guide="closePanel"
               onClick={() => setSidePanel(null)}
               className="text-body text-white/40 hover:text-white/70"
             >
@@ -1747,7 +1759,10 @@ export function GameScreen() {
                 urgent={evacUrgent}
                 onEvac={callEvac}
                 onLocateEvac={() => {
-                  if (evacZone) focusStashOnMap(evacZone.lat, evacZone.lng);
+                  if (evacZone) {
+                    focusStashOnMap(evacZone.lat, evacZone.lng);
+                    if (prologue) useGame.getState().storyLearn('locate');
+                  }
                 }}
                 onOpenGuide={setGuideTopic}
                 intelNoteCount={intelNoteCount}
@@ -1788,7 +1803,7 @@ export function GameScreen() {
               : 'relative flex h-full min-h-0 min-w-0 flex-1 overflow-hidden'
           }
         >
-          <NearbyRecognitionNotice leftInset={isPhone ? 0 : panelInset} rightInset={isPhone || !timelineBeside ? 0 : tlW + HUD_EDGE} />
+          {!mrtPlanner && hud.travel && !scripted && <NearbyRecognitionNotice leftInset={isPhone ? 0 : panelInset} rightInset={isPhone || !timelineBeside ? 0 : tlW + HUD_EDGE} />}
           {tunnel ? (
             <TunnelRunView
               reserveRight={!isPhone && timelineBeside ? tlW + HUD_EDGE + HUD_GAP : 0}
@@ -1799,8 +1814,12 @@ export function GameScreen() {
           ) : mrtPlanner && !hdb ? (
             <MrtRoutePlanner
               fromStationId={mrtPlanner.fromStationId}
-              initialToStationId={mrtPlanner.toStationId}
-              onClose={() => setMrtPlanner(null)}
+              initialToStationId={scripted ? BRADDELL.slice(4) : mrtPlanner.toStationId}
+              previewOnly={scripted}
+              onClose={() => {
+                setMrtPlanner(null);
+                if (scripted && here?.id === BISHAN) useGame.getState().storyLearn('planner');
+              }}
               onConfirm={(stationIds) => {
                 setMrtPlanner(null);
                 tunnelEnterRoute(stationIds);
@@ -1822,9 +1841,6 @@ export function GameScreen() {
                 exploredArea={exploredArea}
                 travelAnim={travelAnim}
                 evacZoneId={evacZoneId}
-                noisePulses={noisePulses}
-                disturbances={disturbances}
-                gameHourNow={(day - 1) * 24 + hour}
                 vitals={mapVitals}
                 hazards={sensedHazards}
                 pathHazardIds={
@@ -1851,7 +1867,8 @@ export function GameScreen() {
                 chromeRight={
                   isPhone ? 0 : HUD_EDGE + (timelineBeside ? tlW : Math.min(TICKER_W, mapW - panelInset - HUD_EDGE * 2)) + HUD_GAP / 2
                 }
-                showModeToggles={isPhone}
+                allowTravel={hud.travel} allowRail={hud.rail && !scripted}
+                showModeToggles={isPhone && hud.rail && !scripted}
                 onSelect={selectPoi}
                 onPickGround={pickGround}
               />
@@ -1867,11 +1884,13 @@ export function GameScreen() {
               {siteShown && placeKey && (
                 <div className="absolute inset-0 z-[550]">
                   <FactionSiteWindow
+                    weather={weather}
                     site={placeSite!}
                     placeKey={placeKey}
                     onEnter={enter}
                     onOpenStash={openStash}
                     inset={siteInset}
+                    settlementInset={{ left: siteLeft, right: siteRight, top: HUD_EDGE + (timelineBeside ? 0 : TICKER_HEAD_H + HUD_GAP), bottom: HUD_BOTTOM }}
                     phone={isPhone}
                     onSheetHeight={setSiteSheetH}
                   />
@@ -1895,7 +1914,7 @@ export function GameScreen() {
                   </div>
                 </div>
               )}
-              {edgeInspector && (hereSlot || targetSlot) && (
+              {hud.here && edgeInspector && (hereSlot || targetSlot) && (
                 <div
                   className="pointer-events-none absolute z-[705]"
                   style={{
@@ -1912,7 +1931,7 @@ export function GameScreen() {
                   <HudCard
                     title={inspectingTarget ? targetSlot!.title : hereTitle}
                     onClose={inspectingTarget ? targetSlot!.onClose : undefined}
-                    collapsed={hereCollapsed && !inspectingTarget}
+                    collapsed={hud.travel && hereCollapsed && !inspectingTarget}
                     onToggleCollapse={!inspectingTarget ? () => setHereCollapsed((c) => !c) : undefined}
                     className={timelineStacked ? '!max-h-[calc(50vh-3rem)]' : '!max-h-[min(60vh,520px)]'}
                   >
@@ -1955,52 +1974,25 @@ export function GameScreen() {
               )}
             </>
           )}
-          {/* Inside a block or the planner, keep the existing context card
-              at bottom centre. The open map uses the edge inspector above.
-              The tunnel crawl has its own node panel there, so it gets none —
-              the card used to float over the crawl's walk button. */}
-          {!isPhone && !edgeInspector && !tunnel && !siteShown && (hereSlot || (desktopTarget && targetSlot)) && (
+          {/* The block keeps its landing card. The planner and tunnel own their footers. */}
+          {!isPhone && blockShown && !mrtPlanner && !tunnel && !siteShown && hereSlot && (
             <div
               className="pointer-events-none absolute z-[705] flex items-end justify-center gap-2 transition-[left,right] duration-200 motion-reduce:transition-none"
               style={{
-                // Inside a block the card sits under the building, not the map.
-                left: hdb ? hdbPanelInset.left : HUD_EDGE + panelInset,
-                right: hdb ? hdbPanelInset.right : HUD_EDGE + (timelineBeside ? tlW + HUD_GAP : 0),
+                left: hdbPanelInset.left,
+                right: hdbPanelInset.right,
                 bottom: HUD_BOTTOM,
               }}
             >
-              {hereSlot && (
-                // Measured for the camera inset. Only the here card counts: it
-                // changes when you arrive (the camera moves anyway), while
-                // picking a target must not shove the map out from under the
-                // cursor.
-                <div ref={pairRef} className={`flex min-w-0 flex-1 flex-col ${hdb ? '' : 'max-w-[28rem]'}`}>
-                  <HudCard
-                    title={hereTitle}
-                    collapsed={hereCollapsed}
-                    onToggleCollapse={() => setHereCollapsed((c) => !c)}
-                  >
-                    {hereSlot}
-                  </HudCard>
-                </div>
-              )}
-              {hereSlot && desktopTarget && targetSlot && (
-                <span
-                  className="shrink-0 self-center text-title text-signal/70 [text-shadow:0_1px_4px_rgba(0,0,0,0.9)]"
-                  aria-hidden
-                >
-                  →
-                </span>
-              )}
-              {desktopTarget && targetSlot && (
+              <div ref={pairRef} className="flex min-w-0 flex-1 flex-col">
                 <HudCard
-                  title={targetSlot.title}
-                  onClose={targetSlot.onClose}
-                  className="min-w-0 max-w-[28rem] flex-1"
+                  title={hereTitle}
+                  collapsed={!scripted && hereCollapsed}
+                  onToggleCollapse={scripted ? undefined : () => setHereCollapsed((c) => !c)}
                 >
-                  {targetSlot.body}
+                  {hereSlot}
                 </HudCard>
-              )}
+              </div>
             </div>
           )}
         </div>
@@ -2029,7 +2021,6 @@ export function GameScreen() {
           ) : (
             <div className="flex min-h-0 flex-1 flex-col">
               <LogPanel
-                activityFocus={activityFocus}
                 onOpenSettings={() => setSettingsOpen(true)}
                 onOpenDayLogs={() => setDayLogsOpen(true)}
                 onFocusMap={focusStashOnMap}
@@ -2060,7 +2051,7 @@ export function GameScreen() {
       </aside>
       )}
 
-      {!isPhone && desktopHud}
+      {!isPhone && !mrtPlanner && (hud.timeline || inCombat || pendingEvent) && desktopHud}
 
       {/* Phone map chrome — interrupt cards stay mounted off-Map (CSS hidden)
           so search keeps ticking; they only cover the Map tab. */}
@@ -2079,13 +2070,13 @@ export function GameScreen() {
           <SearchSessionNode variant="card" onOpenGuide={setGuideTopic} />
         </MapInterruptCard>
       )}
-      {phoneOnMap &&
+      {hud.here && phoneOnMap && !mrtPlanner &&
         !phoneFight &&
         !phoneInterruptKind &&
         !hdb &&
         !siteShown &&
         !tunnel && (
-          <MapHereChrome
+          <MapHereChrome firstSearch={!hud.pack}
             sel={hereProps?.sel}
             atEvac={atEvac}
             evacDisabled={evacDisabled}
@@ -2098,7 +2089,7 @@ export function GameScreen() {
         )}
 
       {/* Phone: full LocationCard sheet from the here row. */}
-      {hereSheetOpen && hereProps && (
+      {hereSheetOpen && !mrtPlanner && hereProps && (
         <div
           className="absolute inset-x-0 top-0 z-[1200] flex items-end justify-center bg-black/80 p-3 max-lg:bottom-[calc(var(--mobile-nav-h)+env(safe-area-inset-bottom,0px))] lg:hidden"
           onClick={() => setHereSheetOpen(false)}
@@ -2125,11 +2116,11 @@ export function GameScreen() {
       )}
 
       {/* ================= MOBILE bottom nav ================= */}
-      <nav
+      {hud.pack && <nav
         className="relative z-[710] flex shrink-0 border-t border-white/10 bg-concrete-900 pb-[env(safe-area-inset-bottom,0px)] text-micro lg:hidden"
         style={{ minHeight: 'calc(var(--mobile-nav-h) + env(safe-area-inset-bottom, 0px))' }}
       >
-        <NavBtn
+        <NavBtn guide="map"
           label={<><Icon name="action.map" /> {t('ui.phone.map')}</>}
           active={phoneOnMap}
           onClick={() => goToPhoneTab('map')}
@@ -2140,27 +2131,27 @@ export function GameScreen() {
             !tunnel
           }
         />
-        <NavBtn
+        <NavBtn guide="status" hidden={!hud.body}
           label={<><Icon name="action.status" /> {t('ui.phone.status')}</>}
           active={!sidePanel && mobileView === 'hub'}
           onClick={() => goToPhoneTab('hub')}
         />
-        <NavBtn
+        <NavBtn guide="inventory"
           label={<><Icon name="action.inventory" /> {t('ui.phone.stash')}</>}
           active={sidePanel === 'inventory'}
           onClick={() => goToPhoneTab('inventory')}
         />
-        <NavBtn
+        <NavBtn guide="craft" hidden={!hud.craft}
           label={<><Icon name="action.craft" /> {t('ui.phone.craft')}</>}
           active={sidePanel === 'craft'}
           onClick={() => goToPhoneTab('craft')}
         />
-        <NavBtn
+        <NavBtn guide="log"
           label={<><Icon name="action.log" /> {t('ui.phone.log')}</>}
           active={!sidePanel && mobileView === 'log'}
           onClick={() => goToPhoneTab('log')}
         />
-      </nav>
+      </nav>}
 
       {/* ================= overlays ================= */}
       {ghostOffer && (
@@ -2257,18 +2248,21 @@ function RailSection({
 }
 
 function NavBtn({
-  label,
+  guide, hidden, label,
   active,
   pulse,
   onClick,
 }: {
+  guide: string;
+  hidden?: boolean;
   label: ReactNode;
   active: boolean;
   pulse?: boolean;
   onClick: () => void;
 }) {
+  if (hidden) return null;
   return (
-    <button
+    <button data-guide={guide}
       type="button"
       onClick={onClick}
       className={`relative flex min-h-[44px] flex-1 items-center justify-center whitespace-nowrap px-0.5 py-2.5 font-semibold transition ${

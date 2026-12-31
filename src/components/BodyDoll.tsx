@@ -64,6 +64,20 @@ const VIEW_X = 10;
 const VIEW_W = 80;
 const VIEW_H = 164;
 
+/** Front view, matching the care screen. The adjacent combat label names the hit. */
+export function CombatSilhouette({ zone }: { zone?: BodyPartId }) {
+  return (
+    <svg viewBox="0 0 100 164" width="32" height="50" aria-hidden="true">
+      {ORDER.map(id => (
+        <path key={id} d={OUTLINES[id]}
+          fill={zone === id ? '#ff554b' : 'currentColor'}
+          stroke={zone === id ? '#fff1da' : '#101115'}
+          strokeWidth={zone === id ? 3 : 2} />
+      ))}
+    </svg>
+  );
+}
+
 interface Props {
   bodyParts: BodyParts;
   height?: number;

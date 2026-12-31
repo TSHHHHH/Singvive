@@ -79,7 +79,7 @@ and solo scoring remain separate. Co-op extraction uses a seeded destination and
 boarding; each survivor may board independently.
 
 Several months after the outbreak, you begin your journey in a fallen Singapore. Supplies run low,
-night makes the streets dangerous, and nearby **noise** can draw trouble. With little reliable
+night makes the streets dangerous, and local **heat** can draw trouble. With little reliable
 knowledge of what's around you, you push out into the fog,
 chart real places by walking to them, scavenge what you can carry, and manage a failing body until it
 gives out or you call for a lift. Every run is procedurally generated from pre-baked map data and a seed,
@@ -337,18 +337,45 @@ survivor conditions and relief operations above are fictional extrapolations.
 
 ### Solo story tutorial — The Last Message
 
-The menu opens a separate, replayable practice scenario in Bishan. A brother and
+The menu starts a guided solo run in Bishan using the regular map and HUD. A brother and
 sister have sheltered in a stranger’s HDB flat for three nights. Mei goes looking
-for medicine, follows a lead to the doctor at the MRT and leaves three paper
-messages along the way. The outbreak happened months ago. No working phone
-network or lift is required.
+for fever medicine and leaves a single note in the flat. A pharmacy notice
+directs both siblings to Dr Tan’s first aid post at Bishan MRT. A passage
+collapses while Mei and the survivors defend themselves against a horde.
+Mei passes the medicine through a crack in the rubble. The siblings agree to
+meet at Braddell before she moves south with the group.
+
+The opening dialogue plays over the live map with gameplay controls hidden.
+The clock and vital signs appear first. A spotlight points to the real search
+button, follows the search timeline, then guides the player through taking
+supplies and using them. Later lessons reveal the corresponding controls as
+they become relevant. Continuing a saved chapter restores the unlocked HUD.
+
+In new runs, **Downstairs** opens the HDB cutaway after breakfast. Landings
+07, 04 and 01 are visible. The player pushes open the half-open door at
+#07-02, searches for a pipe wrench and equips it. A toolbox slams shut,
+adding 30 heat to the landing. Only the stairs to 01 are selectable. The
+descent costs time and energy but has no random ambush. The player passes
+a child’s bicycle and leaves through the void deck, where Mei’s umbrella
+points the way to the shop. Earlier saves keep their original route.
+
+The map shows the current stop and the next required destination along the
+route from the flat to the provision shop, pharmacy and Bishan MRT.
+Free trekking, unrelated sites,
+random road encounters and tunnel entry stay locked. The planner previews
+Mei’s route to Braddell, which becomes the evacuation objective. Choosing
+**Keep playing** opens the surrounding city and restores normal travel.
 
 Six chapters introduce searching, hydration, inventory, travel, equipment,
-fight or flight, dressings, tunnel exits and the evacuation notice. Time advances
-on actions only. The map uses fixed practice sites. Combat outcomes, travel costs
-and the Braddell notice are scripted. Story choices affect supplies, time and
-dialogue. The practice checkpoint is independent of solo saves and scoring.
-Leaving through Menu retains it. Restart and completion clear the route.
+fight or flight, dressings, tunnel exits and the evacuation notice. Dialogue
+pauses for the player to act in the regular HUD. The flat, shop and pharmacy
+supply specific finds through the search timeline. The shop encounter, cut,
+Mei’s medicine and Braddell notice are story events. Normal travel costs,
+combat resolution, crafting and wound care apply. Giving Rahim supplies spends
+the carried items. The guide ends after locating the evacuation point.
+Players can keep playing that survivor after the guide ends, including walking
+the tunnels and boarding the evacuation. Save & exit keeps a separate unranked
+checkpoint. Ending the run leaves the regular survival save intact.
 
 ## 2. Core Gameplay Loop
 
@@ -680,13 +707,20 @@ ground for rest; landmarks are not selected as guaranteed indoor spawn shelters.
 
 ### 3.6 Combat — contact, then live-stance auto-combat
 - Combat is an **overlay inside the game screen** (no combat phase). Encounters trigger while
-  scavenging (chance scales with a place's **current** danger + darkness + weather + noise). At
+  scavenging (chance scales with a place's **current** danger + darkness + weather). At
   contact you choose **Fight** or **Flee** (desktop dims the map until chosen; phone keeps tabs live
   behind an interrupt card). Fight **auto-resolves** on a shared **fill-the-track**: both markers
   race one gauge; whoever fills it swings. Light weapons and a **free off-hand** fill faster; heavy
   weapons hit harder but slower. Mid-fight you can switch **stance** (*Aggressive* / *Guarded* /
   *Precision*) — the next swing uses the new profile. Flee / Break off use the *Disengage* profile
   (easier flee DC, parting swing).
+- **Opening attacks.** At 25% of the first enemy gauge, runners, stalkers and dogs signal a
+  pounce (half a gauge toward the next attack), brutes, hulks, abominations and wild boars
+  wind up (+3 damage), and faction fighters take aim (+2 attack). Guarded at impact cancels
+  the bonus automatically. The ordinary attack still rolls. During the warning a site prop
+  (e.g. supermarket trolley or HDB door) can interrupt once for 5 energy, clearing the enemy
+  gauge and cancelling the bonus. No site props on approaches, in open ground or in tunnels.
+  The warning uses fight time, so pause and speed controls still work.
 - **Off-hand is a fork**, not leftover space. Empty: faster fill and a small dodge bump. A lid or
   shield can fully **block** a hit (and slows you) — shields buy block chance, not dodge. A second
   one-hander sometimes follows through. A torch only helps you see and search. A **two-handed**
@@ -750,6 +784,15 @@ hostility, trade, shelter, aid, and intel:
   other standing traits do not reveal hubs. Outposts offer that faction's **full kit** (canteen,
   fence, escort, tunnel camp — not a shared four-button shop); ordinary claimed territory gets a
   lesser subset, never the signature verb.
+- **Settlement view.** Arriving at a cleared outpost opens a cutaway of the building. Schools,
+  police posts, hawker centres, supermarkets, industrial units, residential void decks and MRT
+  stations each have a shared template. Other categories use the void deck. The occupants
+  furnish it with their own service stations, from a Cordon field aid post to the Circle's
+  rail diagram. Select a model or its numbered button to inspect an action. Drag to rotate
+  and use the zoom controls to inspect the site. Map returns to street view without moving
+  or spending time. Standing, daily limits and jobs follow the usual rules. The 88 Tong's
+  residential deck search is under Stash for Kin. Blocked gates, raids and active searches
+  keep the standard faction window.
 - **Door rules** (`gatePolicy`, seeded per site): **open** (anyone not feuding with them walks in), **fee** (tribute at the gate, or a job), **members** (standing only — Known +1 by default). Outposts are fixed: Kampung Kitchen open, Citizen Watch and Wardens fee, 88 Gang members. Old saves get a rule stamped on load.
 - **Gate jobs** (`game/bounties.ts`): two seeded jobs per site per day, readable from outside the wire. Deliver (their wants), scout (set foot on a named site, pinned on your map) or cull (kills after taking it). Up to 3 jobs at once; hand in at any site of that faction for standing and an item from their stock. At a fee door the first job also counts as the fee (7-day pass). The logbook lists every faction's standing, known outposts and jobs in hand.
 - On arrival, a **pre-scavenge event** may fire (`game/events.ts`, pure). Abandoned notices,
@@ -819,6 +862,11 @@ hostility, trade, shelter, aid, and intel:
   unusable — a smaller or hole-punched bag only equips if the current haul can rearrange into it)
   and the **on-site stash** of wherever you're standing (**3×3**, tight on purpose). Traits can add
   or drop columns on the right of the pack.
+- **Efficient Packer** (1 point, Scavenging, no conflicts) adds a **Sort** button outside
+  combat. It instantly combines compatible stacks, rearranges and rotates items around
+  blocked cells, and packs loose items where possible. It never moves packed items out,
+  drops anything or touches stashes. Loot pickup never triggers Sort. Everyone can still
+  move, rotate and transfer items manually.
 - **Equipment slots** — head / body / hands / legs / feet / bag / mainHand / offHand. Equipping
   **removes the item from the grid** (freeing space) and applies its `modifiers` (attack/defense/carry,
   plus zone **limb armour** on the part it covers). Combat reads the weapon from mainHand; two-handed
@@ -841,7 +889,7 @@ hostility, trade, shelter, aid, and intel:
   |---|---|---|
   | Light | ≤ 55% | none |
   | Burdened | 55–100% | quiet tax: travel up to ×1.44, energy ×1.5, combat speed ×0.7, attack −1 |
-  | Heavy | 100–150% | travel ×1.44 → ×2, energy → ×2.2, attack −2, flee DC +4, loud arrival (noise pulse) |
+  | Heavy | 100–150% | travel ×1.44 → ×2, energy → ×2.2, attack −2, flee DC +4 |
   | Straining | 150–200% | travel → ×3.7, energy → ×4.2, attack −4, **can't flee**; each km walked costs legs and torso 1 → 3 HP (no bleeding; the torso stops at 1 HP) and has a 5% sprain chance |
   | Pinned | > 200% | **can't travel** (overland, tunnels) until you drop or stash something |
 
@@ -935,7 +983,7 @@ hostility, trade, shelter, aid, and intel:
   way back to 01 the risk. The strip tooltip previews minutes, each roll's fail %, and the odds
   of arriving clean.
 - **Roof hatch.** The roof is reached through a hatch from the landing below it: Force it
-  (20 min, +12 heat with 0.5 spill, a street noise pulse) or open it quietly with the roof fob a
+  (20 min, +12 heat with 0.5 spill, one site heat level) or open it quietly with the roof fob a
   flat on a mid landing may hold (60%).
 - **Real height sets the scale, not the content.** `hdbEnter` reads the block's 3D roof
   (`siteRoofs`, `roof ÷ 2.8 m`, clamped 3–50; no roof → seeded 10–16 storeys). Open landings
@@ -958,40 +1006,37 @@ hostility, trade, shelter, aid, and intel:
   Phone or 2D: the same strips as a full-screen list, the action card below.
 - **The block remembers.** `hdbScar` reads the persisted dungeon: worked blocks dim on the 3D map
   in quarter-steps, the site card shows doors cleared · storeys sealed · hunting. Leaving while
-  any landing is at **Swarm** leaks a noise pulse (350 m) into the street.
+  any landing is at **Swarm** retains its interior danger.
   **Leave only from level 01.** Estate vs shelter archetypes change holdout rates.
 - **Saves.** Blocks carry `v: 2`. A maze-era block is converted on load (`migrateHdbDungeon`):
   doors, per-landing heat and fobs carry over, the stair geometry is dropped, you re-enter on 01,
   and an opened roof gate becomes an open hatch. Run key stays `singvive.run.v7`.
 
-### 3.15 Noise & nearby activity
-- Actions emit visual **noise pulses** (`game/noise.ts`) and persistent local attention
-  (`game/activity.ts`). They do not also boost POI `tempDangerBoost`; legacy boosts still decay.
-  Combat and HDB entries are noisy; quiet traits help.
-- **Local pressure** (`game/activity.ts`) combines a stable **0.42 baseline** with nearby persistent
-  noise sources. Sources are spatial, capped at **32**, and fade over **6 in-game hours**. Moving
-  away or waiting changes exposure; the passage of days does not raise an island-wide doom meter.
-- The three bands are **Quiet / Stirred / Hunting**. A small icon beside the weather shows local activity, with a brief pulse only when its band rises (respecting reduced motion). Its tooltip explains the state and cause; clicking opens the latest nearby event in the timeline. HDB
-  interiors and tunnels retain their existing danger and noise rules.
-- **Street incidents:** a recently powered alarm, loose shutters, distant gunfire and rare
-  concealed scavengers. Exposed/noisy locations suppress friendly contact. Seeded event memory
-  requires **250 m of accumulated movement**, arrival **250 m from the previous attempt's anchor**,
-  and **2 in-game hours** between attempts, with at most **3 incidents per day**. Failed rolls
-  consume the cooldown too. An incident's decision window lasts **1.5 in-game hours**. Sources and scheduling memory
-  survive reloads in the existing **v7** save; old v7 runs initialize the new state safely.
-- Responses are available only on the **surface within 120 m** of the source:
+### 3.15 Site heat and temporary map events
 
-  | Incident | Response cost | Result |
-  |---|---|---|
-  | Alarm / shutter | 15 minutes, 4 energy | Quiet the source to 45% residual strength. |
-  | Gunfire | 20 minutes, 5 energy | Recover 2 scrap; the investigation makes a small noise. |
-  | Scavengers | 10 minutes, 1 carried, uncontaminated bottled water (`water_bottle` or `newater`) | Learn the nearest unknown site within 1 km; receive 1 scrap if none is available. |
-
-  Optional incidents use the existing timeline event-card layout with costs and choices. Completed and expired cards remain in history; choices never block travel. Live choices remain reachable in Latest mode and across midnight.
-
-  Each completed response reduces its source to **45%** residual strength; gunfire also adds the
-  small investigation noise. Dismissing an incident closes the choice; it does **not** erase its noise source. The source
-  continues to fade even after its decision window closes.
+- Arriving at a different site or completing a search rolls once (5% base). Depleting
+  the site replaces the search roll with 10%. Rest rolls at 10%, or 20% after at
+  least six hours. A completed site fight rolls at 12%, replaced by 15% if shots
+  were fired. A warning shot also rolls at 15%. Scripted arrivals and tunnels
+  are excluded. Reopening the card and aborting a search give no roll.
+- 40% of the base probability is for gunfire or a car alarm. Night multiplies this
+  portion by 1.3, wet weather by 0.7, and encounter traits modify it. The remaining
+  portion offers a rattling shop shutter or scavengers. Storms exclude distant
+  gunfire and scavengers. Unavailable outcomes and immediate repeats can leave
+  the street quiet. Only a successful spawn starts the 30-minute cooldown.
+- A fight or loud action adds one level of heat here. Shots and barricades add two.
+  Heat caps at three and loses one level each game hour. Amber sparks, orange flames
+  and red flames show ×1.5, ×2 and ×3 hostile event probability respectively.
+  Other sites and ordinary search ambush odds are unaffected. Landing heat inside
+  an HDB remains a separate mechanic.
+- Up to three **!** markers can be live, one per site. They last two game hours.
+  An incident can appear here or at a previously visited site 100–500 m away
+  (55% chance of a detour when both are available). The timeline announces it.
+  Select its site to see remaining time and investigate on arrival, or walk away.
+  Loud incidents add heat where they appear. Silencing an alarm or shutter
+  clears that site's heat. Alarm cover halves the next search ambush chance
+  within one hour. Saving retains heat, incidents, recent visits and the seeded
+  roll sequence in v7. Older radius effects retire on load.
 
 ### 3.16 Extraction goal & open-ended survival
 
@@ -1168,7 +1213,7 @@ heavier, not more itself. Fun comes from making the **island** the opponent and 
 the skill.
 
 The loop (spawn → blind trek → search / HDB / MRT → pack Tetris → local activity / evac) is solid.
-Local noise now gives movement and waiting concrete consequences. The next identity work is
+Site heat and temporary incidents give players reasons to move or wait. The next identity work is
 **local knowledge**: *you know this city, it is tiny, water is a wall, and familiar routes can
 save a life.*
 
@@ -1240,7 +1285,7 @@ safely from existing `singvive.run.v7` saves before these proposals ship.
 ### Shipped (was roadmap)
 
 - Crafting & repair, faction barter + marked outposts, ammo + weapon condition, extraction and
-  open-ended survival, persistent local noise and response events, HDB cutaways, search sessions,
+  open-ended survival, site heat and temporary map events, HDB cutaways, search sessions,
   sleep quality, roles, in-game guide (en + zh-Hans), fill-the-track combat, worldwide
   honor board (D1) beside the personal local top-10.
 

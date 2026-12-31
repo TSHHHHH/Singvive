@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { Settlement } from './settlement/Settlement';
 import { Icon } from '../icons/Icon';
 import {
   FACTION_CONFIG,
@@ -14,7 +15,7 @@ import { factionShortName } from '../game/eventCopy';
 import { useGame } from '../game/store';
 import { formatDuration } from '../game/travel';
 import { remainingSearchMinutes } from '../game/searchSession';
-import type { FactionService, LocationState } from '../game/types';
+import type { FactionService, LocationState, WeatherKind } from '../game/types';
 import { poiCategoryLabel, standingDisplayLabel, useT } from '../i18n';
 import { BountyBoard, FactionDesk, FactionStrip } from './FactionDesk';
 import { SERVICE_RUNG, serviceLabel } from './factionServices';
@@ -39,6 +40,8 @@ export function FactionSiteWindow({
   inset,
   phone,
   onSheetHeight,
+  settlementInset,
+  weather,
 }: {
   site: LocationState;
   placeKey: string;
@@ -49,6 +52,8 @@ export function FactionSiteWindow({
   phone: boolean;
   /** Phone: the sheet's height, so the camera frames the site above it. */
   onSheetHeight?: (px: number) => void;
+  settlementInset: { left: number; right: number; top: number; bottom: number };
+  weather: WeatherKind;
 }) {
   const { locale, t } = useT();
   const outposts = useGame((s) => s.outposts);
@@ -60,6 +65,12 @@ export function FactionSiteWindow({
   const raidSearch = useGame((s) => s.raidSearch);
   const sheetRef = useRef<HTMLDivElement>(null);
 
+  const fid = site.factionId;
+  const isOutpost = fid && (site.isFactionOutpost || isOutpostSite(outposts, fid, site.id));
+  const cleared = hasFactionClearance(site, standing, day);
+  const raiding = raidMode?.locationId === site.id;
+  const searching = pendingSearch?.locationId === site.id;
+  const insideOutpost = isOutpost && cleared && !raiding && !searching;
   useEffect(() => {
     const el = sheetRef.current;
     if (!phone || !el || !onSheetHeight) return;
@@ -69,19 +80,14 @@ export function FactionSiteWindow({
       ro.disconnect();
       onSheetHeight(0);
     };
-  }, [phone, onSheetHeight]);
+  }, [phone, onSheetHeight, insideOutpost]);
 
-  const fid = site.factionId;
   if (!fid) return null;
   const cfg = FACTION_CONFIG[fid];
-  const isOutpost = site.isFactionOutpost || isOutpostSite(outposts, fid, site.id);
   const title = isOutpost
     ? t(`ui.faction.${fid}.outpost`)
     : `${factionShortName(fid, locale)}${locale === 'zh-Hans' ? '' : ' '}${t('ui.location.territory')}`;
-  const cleared = hasFactionClearance(site, standing, day);
   const policy = site.gatePolicy ?? 'fee';
-  const raiding = raidMode?.locationId === site.id;
-  const searching = !!pendingSearch && pendingSearch.locationId === site.id;
 
   const doorRule =
     policy === 'open'
@@ -176,7 +182,7 @@ export function FactionSiteWindow({
         <Icon name={cfg.icon} size={20} />
       </span>
       <div className="min-w-0 flex-[1_1_12rem]">
-        <div className="truncate text-plate uppercase lg:text-title" style={{ color: cfg.color }}>
+        <div className="truncate text-plate uppercase lg:text-title" style={insideOutpost ? undefined : { color: cfg.color }}>
           {title}
         </div>
         <div className="truncate text-body text-concrete-400">
@@ -194,6 +200,16 @@ export function FactionSiteWindow({
       </div>
     </div>
   );
+
+  if (insideOutpost) {
+    return (
+      <Settlement key={site.id + fid} siteId={site.id} faction={fid} category={site.isMrtStation ? 'mrt' : site.category}
+        header={header} jobs={jobs} standing={standingCol} weather={weather}
+        extras={extras} inset={phone ? undefined : settlementInset}
+        desk={(only) => <FactionDesk sel={site} onEnter={onEnter} onOpenStash={onOpenStash} jobs={false} only={only} />}
+      />
+    );
+  }
 
   if (phone) {
     return (

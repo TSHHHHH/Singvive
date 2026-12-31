@@ -932,14 +932,11 @@ body.dock-resizing * {
   pointer-events: none;
   transition: opacity 0.15s ease;
 }
-.player-pin__avatar,
-.player-location {
+.player-pin__avatar {
   box-sizing: border-box;
   background: #1c211f;
   border: 2px solid #e8e5dd;
   box-shadow: 0 0 0 2px #08080a, 0 3px 8px #0009;
-}
-.player-pin__avatar {
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -949,29 +946,27 @@ body.dock-resizing * {
 }
 .player-location {
   position: relative;
-  border-radius: 999px;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  outline: 2px solid #ffdb75;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px #131716;
 }
 .player-location__human {
   position: absolute;
-  top: 6px;
-  left: 0;
-  right: 0;
-  height: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.player-location__site {
-  position: absolute;
-  transform-origin: top left;
-}
-.player-location--compact .player-location__human {
-  top: 4px;
-  height: 16px;
-}
-.maplibregl-marker.is-picked > .player-location::after,
-.maplibregl-marker.is-recognized > .player-location::before {
-  border-radius: 999px;
+  top: -11px;
+  left: -11px;
+  z-index: 2;
+  width: 23px;
+  height: 23px;
+  display: grid;
+  place-items: center;
+  color: #161a1b;
+  background: #ffdb75;
+  border: 2px solid #131716;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #0009;
 }
 /* `!important`: MapLibre's Marker writes an inline opacity on every move. */
 .player-pin.is-faded {
@@ -1076,155 +1071,57 @@ body.dock-resizing * {
 }
 
 /* ---------- weather FX (see components/WeatherFx.tsx) ----------
-   Every layer below animates `transform` or `opacity` and nothing else, so it
-   is promoted to its own compositor layer and the Leaflet canvas underneath is
-   never repainted.
-
-   Fill rate is the real cost of an overlay like this, so two rules:
-     · only the layers that actually MOVE are oversized and promoted. A static
-       tint needs neither — it can sit exactly on the viewport and skip its own
-       compositor texture entirely.
-     · the overscan is a fixed 380px, not a percentage. -60% made every layer
-       220% x 220% of the viewport = ~4.8x the screen area rasterised and
-       blended per frame, per layer. 380px covers the largest rotation margin
-       (~195px at 9deg) plus the longest travel (232px) with room to spare, and
-       costs a fraction of that. */
+   Only transform and opacity animate over MapLibre. Size each moving sheet
+   for its travel so the compositor has less offscreen area to blend. */
 .wx-root {
   contain: strict;
+  --wx-wind: -4deg;
+  --wx-speed: 1;
+  --wx-slant: 8vh;
+}
+.wx-root[data-weather='thunderstorm'] {
+  --wx-wind: -14deg;
+  --wx-speed: 0.72;
+  --wx-slant: 26vh;
 }
 .wx-root > div {
   position: absolute;
   inset: 0;
 }
-.wx-root > .wx-rain-far,
-.wx-root > .wx-rain-back,
-.wx-root > .wx-rain-near,
-.wx-root > .wx-rain-front,
-.wx-root > .wx-heat-shimmer,
-.wx-root > .wx-haze-drift {
-  /* `.wx-root > div` sets inset: 0, so these need the same specificity or the
-     sheet starts at the screen edge and its travel opens a gap at the top. */
-  inset: -380px;
-  will-change: transform;
-  backface-visibility: hidden;
-}
-/* Rain only needs room above the screen for its travel (<=269px) plus the
-   slant (~90px at 4deg on a 2560px screen), and the slant at the sides and
-   bottom: three sheets at this size cost about 1.8x what one did at -380px. */
-.wx-root > .wx-rain-far,
-.wx-root > .wx-rain-back,
-.wx-root > .wx-rain-near {
-  inset: -380px -120px -120px;
-}
-.wx-flash {
-  will-change: opacity;
-}
 
-/* Rain: one tileable SVG sheet of scattered vertical streaks (see scripts/gen-rain-tile.mjs).
-   Repeating CSS gradients cross into a grid — every column lights up on the same
-   horizontal band, which reads as rows, not rain. The SVG places each streak at
-   an independent (x, y) with wrap copies for a seamless 168px loop.
-
-   Slant comes from `rotate` on the layer, not from the tile, so vertical streaks
-   in local space stay unchanged under a vertical shift — only the tile height has
-   to match the animation travel distance.
-
-   Full mode pairs a single sheet with a static wet tint (see WeatherFx) so we
-   never stack two oversized rain layers. */
-@keyframes wx-fall-far {
+/* Skew the tile and its motion together. One tile of headroom above,
+   tan(wind) times the viewport height on the right. Anchor the skew at
+   the viewport top so even the wide storm angle covers the corners. */
+@keyframes wx-fall {
   from {
-    transform: rotate(2.5deg) translate3d(0, 0, 0);
+    transform: skewX(var(--wx-wind)) translateY(0);
   }
   to {
-    transform: rotate(2.5deg) translate3d(0, 100.8px, 0);
+    transform: skewX(var(--wx-wind)) translateY(var(--drop));
   }
 }
-@keyframes wx-fall-back {
-  from {
-    transform: rotate(3deg) translate3d(0, 0, 0);
-  }
-  to {
-    transform: rotate(3deg) translate3d(0, 168px, 0);
-  }
-}
-@keyframes wx-fall-near {
-  from {
-    transform: rotate(4deg) translate3d(0, 0, 0);
-  }
-  to {
-    transform: rotate(4deg) translate3d(0, 268.8px, 0);
-  }
-}
-@keyframes wx-fall-front {
-  from {
-    transform: rotate(5deg) translate3d(0, 0, 0);
-  }
-  to {
-    transform: rotate(5deg) translate3d(0, 232px, 0);
-  }
-}
-.wx-rain-far,
-.wx-rain-back,
-.wx-rain-near,
-.wx-rain-front {
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-}
-
-/* Depth: one tile at three scales. Scale is distance — far streaks are short,
-   thin, dense and dim; near ones long, sparse and bright — and each layer falls
-   at its own speed (far ~220px/s, mid ~360, near ~640), so drops overtake one
-   another instead of sliding down as one sheet. Durations are deliberately
-   unrelated so the layers never line up. */
-.wx-rain-far,
-.wx-rain-back,
-.wx-rain-near {
+.wx-root > :is(.wx-rain-far, .wx-rain-back, .wx-rain-near) {
+  inset: calc(-1 * var(--drop)) calc(-1 * var(--wx-slant)) 0 0;
+  transform-origin: 0 var(--drop);
   background-image: url(/weather/rain-sheet.svg);
-  background-repeat: repeat;
+  background-size: auto var(--drop);
+  animation: wx-fall calc(var(--fall-time) * var(--wx-speed)) linear infinite;
 }
 .wx-rain-far {
-  animation-name: wx-fall-far;
-  animation-duration: 0.46s;
-  background-size: 115.2px 100.8px;
+  --drop: 105px;
+  --fall-time: 0.46s;
   background-position: 37px 0;
   opacity: 0.6;
 }
-/* Mid sheet; also the only one in subtle rain. */
 .wx-rain-back {
-  animation-name: wx-fall-back;
-  animation-duration: 0.47s;
-  background-size: 192px 168px;
+  --drop: 168px;
+  --fall-time: 0.47s;
 }
 .wx-rain-near {
-  animation-name: wx-fall-near;
-  animation-duration: 0.42s;
-  background-size: 307.2px 268.8px;
+  --drop: 266px;
+  --fall-time: 0.42s;
   background-position: 91px 0;
 }
-
-/* Spare sheet (subtle storm / legacy): longer gaps, still soft */
-.wx-rain-front {
-  animation-name: wx-fall-front;
-  animation-duration: 0.55s;
-  background-image: repeating-linear-gradient(
-    to right,
-    rgba(226, 240, 246, 0.2) 0 1.5px,
-    transparent 1.5px 72px
-  );
-  mask-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0 10px,
-    rgba(0, 0, 0, 0.6) 26px 48px,
-    transparent 72px 232px
-  );
-  -webkit-mask-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0 10px,
-    rgba(0, 0, 0, 0.6) 26px 48px,
-    transparent 72px 232px
-  );
-}
-
 /* Storm flash: a rare, off-rhythm cool bloom — keep peaks low so UI stays readable. */
 @keyframes wx-flash {
   0%,
@@ -1259,54 +1156,50 @@ body.dock-resizing * {
     transform: translate3d(12%, 0, 0);
   }
 }
-.wx-haze {
-  background: linear-gradient(to bottom, rgba(196, 172, 130, 0.14), rgba(160, 140, 108, 0.08));
+/* Fog banks cross at different speeds. Leave a thinner patch around the player. */
+.wx-root > .wx-mist,
+.wx-root > .wx-mist-near {
+  left: -16%;
+  background: url(/weather/mist.svg) repeat 0 0 / 960px 540px;
+  mask-image: radial-gradient(ellipse at 50% 52%, rgba(0,0,0,0.24), #000 72%);
+  opacity: 0.38;
 }
-.wx-haze-drift {
-  background: radial-gradient(
-      ellipse 40% 30% at 25% 40%,
-      rgba(214, 196, 158, 0.1),
-      transparent 70%
-    ),
-    radial-gradient(ellipse 35% 25% at 72% 62%, rgba(198, 180, 145, 0.09), transparent 70%);
-  animation: wx-drift 34s ease-in-out infinite alternate;
+.wx-root > .wx-mist-near {
+  background-position: 185px 73px;
+  background-size: 640px 240px;
+  opacity: 0.24;
+}
+.wx-root[data-mode='subtle'] > .wx-mist {
+  opacity: 0.23;
+}
+[data-still='false'] > .wx-mist {
+  animation: wx-drift 26s ease-in-out infinite alternate;
+}
+[data-still='false'] > .wx-mist-near {
+  animation: wx-drift 13s ease-in-out infinite alternate;
 }
 
-/* Overcast: a flat, static press of grey. Nothing moves — nothing needs to. */
+/* Broad breaks in the cloud cover leave the centre readable. */
 .wx-overcast {
-  background: linear-gradient(to bottom, rgba(28, 32, 38, 0.24), rgba(20, 24, 30, 0.12));
-}
-
-/* Clear noon: equatorial glare as a single static, viewport-sized wash.
-   Soft radial bloom plus a few faded conic lobes — no oversized rotate sheet. */
-.wx-sun-wash {
   background:
-    radial-gradient(
-      ellipse 65% 50% at 82% 6%,
-      rgba(255, 226, 150, 0.18),
-      rgba(255, 210, 130, 0.06) 42%,
-      transparent 68%
-    ),
-    conic-gradient(
-      from 168deg at 82% 6%,
-      transparent 0deg,
-      rgba(255, 232, 168, 0.05) 6deg,
-      transparent 14deg,
-      transparent 28deg,
-      rgba(255, 228, 160, 0.04) 34deg,
-      transparent 44deg,
-      transparent 62deg,
-      rgba(255, 230, 165, 0.035) 68deg,
-      transparent 80deg,
-      transparent 360deg
-    );
+    radial-gradient(ellipse 75% 55% at 24% 0%, rgba(154, 176, 191, 0.17), transparent 85%),
+    linear-gradient(155deg, rgba(57, 72, 87, 0.12), rgba(11, 17, 28, 0.24));
 }
-
-/* Heat wave: furnace tint, soft top bloom, and faint rising air bands.
-   Shimmer travels exactly one band period for a seamless loop. */
-.wx-heat-haze {
-  background: linear-gradient(to bottom, rgba(255, 168, 82, 0.1), rgba(214, 116, 60, 0.14));
+[data-weather='thunderstorm'] > .wx-overcast {
+  background:
+    radial-gradient(ellipse 72% 45% at 62% 0%, rgba(113, 143, 191, 0.24), transparent 86%),
+    linear-gradient(to bottom, rgba(12, 18, 38, 0.36), rgba(29, 43, 66, 0.14));
 }
+.wx-root > .wx-cloud-shadow {
+  left: -16%;
+}
+.wx-cloud-shadow {
+  background:
+    radial-gradient(ellipse 38% 48% at 33% 16%, rgba(4, 10, 19, 0.32), transparent),
+    radial-gradient(ellipse 46% 38% at 80% 72%, rgba(5, 11, 18, 0.25), transparent);
+  animation: wx-drift 24s ease-in-out infinite alternate;
+}
+/* Keep the sun local to the top edge. Thin ripples of hot air rise below. */
 .wx-heat-glare {
   background: radial-gradient(
     ellipse 90% 45% at 60% 0%,
@@ -1317,31 +1210,25 @@ body.dock-resizing * {
 }
 @keyframes wx-rise {
   to {
-    transform: translate3d(0, -26px, 0);
+    transform: translateY(-96px);
   }
 }
-.wx-heat-shimmer {
-  background-image: repeating-linear-gradient(
-    to bottom,
-    rgba(255, 236, 200, 0.035) 0 4px,
-    transparent 4px 14px,
-    rgba(255, 226, 178, 0.025) 14px 16px,
-    transparent 16px 26px
-  );
-  background-size: 100% 26px;
-  /* strongest along the ground, gone by the top of the frame */
-  mask-image: linear-gradient(to top, #000 0%, transparent 62%);
-  -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 62%);
-  animation: wx-rise 2.8s linear infinite;
+.wx-root > .wx-heat-shimmer {
+  bottom: -96px;
+  background: url(/weather/mist.svg) repeat 0 0 / 384px 96px;
+  mask-image: linear-gradient(to top, #000 15%, transparent 75%);
+  opacity: 0.15;
+  animation: wx-rise 5s linear infinite;
+}
+[data-mode='subtle'] > .wx-heat-shimmer {
+  opacity: 0.08;
 }
 
-/* Phones: drop the second animated sheet where Full still has a spare —
-   one layer carries the read fine and halves fill cost on weak GPUs. */
+/* Phones keep one sheet of mist and skip the nearest drops. */
 @media (max-width: 767px) {
   .wx-rain-near,
-  .wx-rain-front,
-  .wx-haze-drift,
-  .wx-heat-shimmer {
+  .wx-cloud-shadow,
+  .wx-mist-near {
     display: none;
   }
 }
@@ -1350,7 +1237,7 @@ body.dock-resizing * {
    leaves a static hatch over the whole map, which is uglier than the motion it
    spares you. The component swaps in these still tints instead — and an
    explicit choice in Settings overrides the OS hint. Also reused as the static
-   mood under Full rain (one animated sheet + this tint). */
+   mood under Full rain. */
 .wx-wet-still {
   background: linear-gradient(to bottom, rgba(120, 148, 168, 0.12), rgba(70, 92, 112, 0.16));
 }
@@ -1854,14 +1741,13 @@ body.dock-resizing * {
   .hud-strip-rest {
     padding-inline: 0.375rem;
   }
-  .hud-strip .hud-chip,
-  .hud-strip [data-activity-band] {
+  .hud-strip .hud-chip {
     width: 1.75rem;
   }
 }
 
 /* Unknown "?" blips rest as small soft dots and grow into the badge on hover,
-   when picked, as the here capsule, or when travelling to the cursor would
+   when picked, at the current site, or when travelling to the cursor would
    identify them (`is-hinted`, map/useRecognitionHint.ts).
    The grow eases out with a small overshoot; the shrink waits BLIP_HOLD first,
    so a cursor brushing the edge of the hint radius (or skimming over a dot)
@@ -2291,3 +2177,37 @@ body.dock-resizing * {
   white-space: nowrap;
   text-shadow: 0 1px 3px #000, 0 0 6px #000;
 }
+
+/* Keep the symbol readable. Heat lives at the rim, the incident at top right. */
+.site-signal { position: relative; width: 100%; height: 100%; isolation: isolate; }
+.site-fire {
+  --flame: #ffad25;
+  position: absolute; inset: 0; z-index: -1; border-radius: 999px; pointer-events: none;
+  box-shadow: 0 0 5px 4px var(--flame), 0 -4px 14px 3px var(--flame);
+}
+[data-heat="2"] .site-fire { --flame: #ff6814; }
+[data-heat="3"] .site-fire { --flame: #ff3514; }
+.site-fire i {
+  position: absolute; width: var(--size); height: var(--size);
+  border-radius: 50%; transform-origin: 50% 80%;
+  animation: site-rise linear infinite;
+}
+.site-plume {
+  border-radius: 65% 35% 50% 50% / 84% 78% 22% 16%;
+  background: radial-gradient(ellipse at 50% 65%, #fff8ae 5%, #ffbf28 24%, var(--flame) 48%, transparent 72%);
+  mix-blend-mode: screen;
+}
+.site-ember { background: #fff5ab; box-shadow: 0 0 4px 1px #ff821a; }
+.site-incident {
+  position: absolute; top: -8px; right: -9px; display: grid; place-items: center;
+  z-index: 1; width: 20px; height: 20px; border-radius: 50%; color: #12160f; background: #e6ed88;
+  border: 2px solid #12160f; box-shadow: 0 1px 5px #000a;
+}
+@keyframes site-rise {
+  0% { transform: translate(-50%, -50%) scale(.55); opacity: 0; }
+  18% { transform: translate(-50%, -62%) scale(1, 1.25); opacity: 1; }
+  53% { transform: translate(calc(-50% - var(--drift) * .35), calc(-50% + var(--rise) * .44)) skewX(8deg) scale(.78, 1.6); opacity: .95; }
+  100% { transform: translate(calc(-50% + var(--drift)), calc(-50% + var(--rise))) skewX(-10deg) scale(.15, .65); opacity: 0; }
+}
+.motion-reduce-forced .site-fire i { animation: none; transform: translate(-50%, -65%); }
+.motion-reduce-forced .site-ember { display: none; }

@@ -44,6 +44,8 @@ interface Props {
   title: string;
   /** Optional control next to the title (e.g. `?` tip for PC shortcuts). */
   titleAccessory?: ReactNode;
+  stashLocation?: string;
+  headerMeter?: ReactNode;
   onToggle?: () => void;
   collapsed?: boolean;
   largeCells?: boolean;
@@ -74,6 +76,8 @@ export function InventoryGrid({
   grid,
   title,
   titleAccessory,
+  stashLocation,
+  headerMeter,
   onToggle,
   collapsed = false,
   largeCells = false,
@@ -107,12 +111,16 @@ export function InventoryGrid({
     observer.observe(el);
     return () => observer.disconnect();
   }, [largeCells]);
-  const cell = largeCells ? Math.max(48, Math.min(56, Math.floor((availableWidth - 2) / dims.w))) : CELL;
+  const maxCell = stashLocation !== undefined ? 68 : 88;
+  const cell = largeCells ? Math.max(44, Math.min(maxCell, Math.floor((availableWidth - 2) / dims.w))) : CELL;
+  const inset = largeCells && cell >= 64 ? 2 : 1;
   const cells = items.filter((i) => i.container === grid);
   const showPreview = preview && preview.grid === grid;
   const bumped = new Set(showPreview ? (preview.displaced ?? []) : []);
   const swapping = bumped.size > 0;
-  const backdropSize = Math.round(Math.min(dims.w, dims.h * 1.15) * cell);
+  const backdropSize = stashLocation !== undefined
+    ? cell
+    : Math.round(Math.min(dims.w, dims.h * 1.15) * cell);
   const blocked = blockedCellsFor(grid);
   const holes: { x: number; y: number }[] = [];
   if (blocked.size > 0) {
@@ -123,6 +131,10 @@ export function InventoryGrid({
     }
   }
   const usable = dims.w * dims.h - holes.length;
+  const occupied = stashLocation === undefined ? 0 : cells.reduce((total, item) => {
+    const { w, h } = footprint(itemDef(item.defId), item.rotated);
+    return total + w * h;
+  }, 0);
 
   return (
     <div ref={containerRef} className="min-w-0">
@@ -138,12 +150,19 @@ export function InventoryGrid({
         </span>}
       </div>}
       <div id={contentId} hidden={collapsed}>
+      {stashLocation !== undefined && (
+        <div className="mb-2 flex items-center gap-2 text-body text-white/75">
+          <span className="min-w-0 break-words">{stashLocation}</span>
+          <span className="ml-auto shrink-0 tabular-nums text-white/60">{occupied} / {usable}</span>
+        </div>
+      )}
+      {headerMeter}
       {!collapsed && <div className="overflow-x-auto overscroll-x-contain">
         <div
           ref={gridRef}
           data-grid={grid}
           data-cell-size={cell}
-          className="relative touch-none select-none rounded border border-white/10 bg-black/40"
+          className={`relative touch-none select-none rounded border border-white/10 bg-black/40 ${largeCells ? 'mx-auto shadow-inner' : ''}`}
           style={{
             width: dims.w * cell + 2,
             height: dims.h * cell + 2,
@@ -152,7 +171,7 @@ export function InventoryGrid({
             backgroundSize: `${cell}px ${cell}px`,
           }}
         >
-          {backdropIcon && (
+          {backdropIcon && (stashLocation === undefined || occupied === 0) && (
             <div
               aria-hidden
               className="inv-bag-backdrop pointer-events-none absolute inset-0 z-0 flex items-center justify-center overflow-hidden"
@@ -204,6 +223,7 @@ export function InventoryGrid({
               <div
                 key={inst.uid}
                 data-uid={inst.uid}
+                data-item={inst.defId}
                 onDragStart={(e) => e.preventDefault()}
                 onPointerDown={(e) => onItemPointerDown(e, inst)}
                 onDoubleClick={() => onItemDoubleClick?.(inst)}
@@ -211,7 +231,7 @@ export function InventoryGrid({
                 onPointerEnter={(e) => onItemPointerEnter?.(e, inst)}
                 onPointerLeave={() => onItemPointerLeave?.(inst)}
                 onPointerMove={(e) => onItemPointerMove?.(e, inst)}
-                className={`absolute flex cursor-grab flex-col items-center justify-center rounded text-center active:cursor-grabbing ${
+                className={`absolute flex cursor-grab flex-col items-center justify-center rounded text-center active:cursor-grabbing ${largeCells ? 'transition-[filter] hover:brightness-125 motion-reduce:transition-none' : ''} ${
                   selected
                     ? 'ring-2 ring-signal'
                     : def.exotic
@@ -219,12 +239,14 @@ export function InventoryGrid({
                       : 'ring-1 ring-black/40'
                 }`}
                 style={{
-                  left: inst.x * cell + 1,
-                  top: inst.y * cell + 1,
-                  width: w * cell - 2,
-                  height: h * cell - 2,
-                  background: `${tileColor(def)}66`,
-                  boxShadow: `inset 0 0 0 1px ${tileColor(def)}`,
+                  left: inst.x * cell + inset,
+                  top: inst.y * cell + inset,
+                  width: w * cell - 2 * inset,
+                  height: h * cell - 2 * inset,
+                  background: `${tileColor(def)}${largeCells ? '48' : '66'}`,
+                  ...(largeCells
+                    ? { border: `1px solid ${tileColor(def)}bb` }
+                    : { boxShadow: `inset 0 0 0 1px ${tileColor(def)}` }),
                   opacity: isDragging ? 0.25 : isBumped ? 0.45 : 1,
                   outline: isBumped ? '2px dashed #f0c060' : undefined,
                   outlineOffset: isBumped ? -2 : undefined,
@@ -240,11 +262,11 @@ export function InventoryGrid({
               >
                 <Icon
                   name={itemIcon(def)}
-                  size={largeCells ? Math.min(w, h) * cell - 16 : gridItemIconSize(w, h)}
+                  size={largeCells ? Math.round(Math.min(w, h) * cell * 0.72) : gridItemIconSize(w, h)}
                   className="pointer-events-none drop-shadow"
                 />
                 {def.stackable && inst.stack > 1 && (
-                  <span className="absolute bottom-0 right-0 rounded-tl bg-black/60 px-1 text-micro font-bold text-white">
+                  <span className={`pointer-events-none absolute bottom-0 right-0 rounded-tl px-1 text-micro font-bold tabular-nums text-white ${largeCells ? 'bg-black/80' : 'bg-black/60'}`}>
                     ×{inst.stack}
                   </span>
                 )}
@@ -264,6 +286,9 @@ export function InventoryGrid({
           })}
         </div>
       </div>}
+      {stashLocation !== undefined && !occupied && (
+        <p className="mt-2 text-center text-label text-white/50">{t('ui.inventory.stashHint')}</p>
+      )}
       </div>
     </div>
   );

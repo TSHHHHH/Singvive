@@ -146,12 +146,14 @@ export function FactionDesk({
   onEnter,
   onOpenStash,
   jobs = true,
+  only,
 }: {
   sel: LocationState;
   onEnter: () => void;
   onOpenStash: () => void;
   /** The job board in line. The faction window gives it a column of its own. */
   jobs?: boolean;
+  only?: FactionService | 'stash';
 }) {
   const { locale, t } = useT();
   const [escortOpen, setEscortOpen] = useState(false);
@@ -273,8 +275,9 @@ export function FactionDesk({
     ...(cfg.signature && services.includes(cfg.signature) ? [cfg.signature] : []),
     ...PRIORITY.filter((s) => s !== cfg.signature && services.includes(s)),
   ];
-  const open = order.filter((s) => unlocked[s]);
-  const locked = order.filter((s) => !unlocked[s]);
+  const visible = only ? order.filter((s) => s === only) : order;
+  const open = visible.filter((s) => unlocked[s]);
+  const locked = visible.filter((s) => !unlocked[s]);
   const ready = open.filter((s) => !usedToday[s]);
   const big = ready.slice(0, 2);
   const chips = open.filter((s) => !big.includes(s));
@@ -298,8 +301,8 @@ export function FactionDesk({
               key={s}
               onClick={run[s]}
               aria-expanded={s === 'escort' ? escortOpen : undefined}
-              className={i === 0 ? BTN.tinted : BTN.secondary}
-              style={i === 0 ? tint(cfg.color) : undefined}
+              className={only ? BTN.primary : i === 0 ? BTN.tinted : BTN.secondary}
+              style={!only && i === 0 ? tint(cfg.color) : undefined}
               {...tip(sub[s])}
             >
               <Icon name={SERVICE_ICON[s]} /> {serviceLabel(t, s, fid)}
@@ -329,7 +332,7 @@ export function FactionDesk({
           )}
         </div>
       )}
-      {escortDest && (
+      {(!only || only === 'escort') && escortDest && (
         <span className="text-micro text-concrete-200">
           {t('ui.location.escortBooked', { name: escortDest.name })}
         </span>
@@ -349,12 +352,12 @@ export function FactionDesk({
             <Icon name={SERVICE_ICON[s]} /> {serviceLabel(t, s, fid)}
           </button>
         ))}
-        {kinDeck && (
+        {kinDeck && (!only || only === 'stash') && (
           <button onClick={searchKinDeck} className={CHIP} {...tip(t('ui.location.walkTheDecksHint'))}>
             <Icon name="hdb.enterBlock" /> {t('ui.location.walkTheDecks')}
           </button>
         )}
-        {stashChip}
+        {(!only || only === 'stash') && stashChip}
       </div>
 
       {[...lockedByRung.entries()].map(([rung, list]) => (

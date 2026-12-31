@@ -56,6 +56,7 @@ export const TRAIT_TAGS: Record<string, TraitTag[]> = {
   handyman: ['scavenge'],
   sixth_sense: ['stealth'],
   pack_rat: ['scavenge'],
+  efficient_packer: ['scavenge'],
   mule: ['scavenge', 'body'],
   deep_sleeper: ['needs'],
   quiet_step: ['stealth'],

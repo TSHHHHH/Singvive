@@ -279,6 +279,17 @@ export const TRAITS: Trait[] = [
     awarenessMod: 2,
   },
   {
+    id: 'efficient_packer',
+    name: 'Efficient Packer',
+    description: 'Everything has its place. Even during the apocalypse.',
+    category: 'positive',
+    cost: 1,
+    icon: 'trait.efficient_packer',
+    effects: ['Use Sort outside combat to merge stacks, rearrange your pack and fit loose items into free space.'],
+    conflicts: [],
+    canSortBackpack: true,
+  },
+  {
     id: 'pack_rat',
     name: 'Pack Rat',
     description: 'Every pocket has a pocket.',

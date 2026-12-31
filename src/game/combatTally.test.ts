@@ -99,6 +99,19 @@ describe('tallyPlayerAction', () => {
 describe('tallyEnemyAction', () => {
   const before = initialBodyParts(100);
 
+  it('keeps the last impact through a block and reports spill as part of the same blow', () => {
+    const hit = hurt(before, 'head', { hp: 0 });
+    const after = hurt(hit, 'torso', { hp: hit.torso.hp - 3 });
+    const t = tallyEnemyAction(emptyTally(), { rollHit: true, zone: 'head' }, before, after);
+    expect(t.lastHit).toEqual({ zone: 'head', damage: before.head.hp + 3 });
+    expect(t.damageTaken).toBe(before.head.hp + 3);
+    const blocked = tallyEnemyAction(t, { rollHit: true, blocked: true, zone: 'leftArm' }, after, after);
+    expect(blocked.lastHit).toEqual(t.lastHit);
+    const leg = hurt(after, 'rightLeg', { hp: after.rightLeg.hp - 2 });
+    expect(tallyEnemyAction(blocked, { rollHit: true, zone: 'rightLeg' }, after, leg).lastHit)
+      .toEqual({ zone: 'rightLeg', damage: 2 });
+  });
+
   it('records only what got worse on the part that was hit', () => {
     const preBruised = hurt(before, 'leftArm', { wound: 'bruise' });
     const after = hurt(preBruised, 'leftArm', {

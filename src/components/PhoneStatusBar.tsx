@@ -11,7 +11,6 @@ import { dynamicMeterColor } from './MeterBar';
 import { useT } from '../i18n';
 import { tip } from './tips';
 import { useClockAdvance } from './useClockAdvance';
-import { ActivityBadge } from './ActivityBadge';
 import { WEATHER_ICON } from '../game/weather';
 import type { WeatherKind } from '../game/types';
 
@@ -56,8 +55,9 @@ export function MiniMeter({
  * Phone-only vitals glance: day, clock, and the survival meters you need
  * without opening Status. Tap jumps to the hub.
  */
-export function PhoneStatusBar({ onOpenStatus, weather, onOpenActivity }: {
-  onOpenStatus: () => void; weather: WeatherKind; onOpenActivity: () => void;
+export function PhoneStatusBar({ onOpenStatus, weather, clockOnly = false, tools = true }: {
+  clockOnly?: boolean; tools?: boolean;
+  onOpenStatus: () => void; weather: WeatherKind;
 }) {
   const { t } = useT();
   const { day, hour, meters, bodyParts } = useGame(
@@ -87,11 +87,13 @@ export function PhoneStatusBar({ onOpenStatus, weather, onOpenActivity }: {
     <button
       type="button"
       onClick={onOpenStatus}
+      disabled={!tools}
       className="flex min-w-0 flex-1 items-center gap-2 overflow-visible px-2.5 py-1.5"
       aria-label={t('ui.phone.openStatus')}
     >
       <span
         key={fx?.nonce ?? 'idle'}
+        data-guide="clock"
         className={`relative shrink-0 tabular-nums text-micro text-white/50 ${pulse}`}
         style={{ '--clock-accent': accent } as CSSProperties}
       >
@@ -103,7 +105,7 @@ export function PhoneStatusBar({ onOpenStatus, weather, onOpenActivity }: {
           </span>
         )}
       </span>
-      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+      {!clockOnly && <span data-guide="vitals" className="flex min-w-0 flex-1 items-center gap-1.5">
         <MiniMeter icon="meter.health" value={hp} max={hpMax || 1} color="#d92d2d" />
         <MiniMeter icon="meter.hunger" value={meters.hunger} max={100} color="#b7b3a9" dynamic />
         <MiniMeter icon="meter.thirst" value={meters.thirst} max={100} color="#2bc4d9" dynamic />
@@ -117,17 +119,17 @@ export function PhoneStatusBar({ onOpenStatus, weather, onOpenActivity }: {
             danger
           />
         )}
-      </span>
+      </span>}
       {bleeding > 0 && (
         <span className="shrink-0 text-label uppercase text-hiss">
           {t('ui.phone.bleed')}
         </span>
       )}
     </button>
-    <span className="text-white/50" {...tip(t(`ui.weather.${weather}`))}>
+    {tools && <><span className="text-white/50" {...tip(t(`ui.weather.${weather}`))}>
       <Icon name={WEATHER_ICON[weather]} size={14} />
     </span>
-    <ActivityBadge onOpenTimeline={onOpenActivity} />
+</>}
     </div>
   );
 }

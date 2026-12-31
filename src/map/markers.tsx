@@ -7,6 +7,7 @@ import { useMapGL } from './hooks';
 import { REVEAL_EASING } from './revealMotion';
 
 interface MapMarkerProps {
+  siteId?: string;
   lat: number;
   lng: number;
   icon: MapIcon;
@@ -77,6 +78,7 @@ export function MapMarker({
   recognized = false,
   hinted = false,
   title,
+  siteId,
   beacon = null,
 }: MapMarkerProps) {
   const map = useMapGL();
@@ -115,6 +117,7 @@ export function MapMarker({
     <div
       ref={ref}
       className={classes}
+      data-site={siteId}
       role="button"
       aria-label={title ?? 'Map marker'}
       title={title}

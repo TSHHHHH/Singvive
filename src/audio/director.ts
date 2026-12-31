@@ -1,4 +1,5 @@
 import { useGame } from '../game/store';
+import { openingThreat } from '../game/combatOpening';
 import { isCarried } from '../game/inventory';
 import { itemDefOrNull } from '../game/loot';
 import { HOURS_PER_DAY, totalHp, totalMaxHp } from '../game/survival';
@@ -191,15 +192,10 @@ function onChange(s: State, p: State): void {
   }
 
   // The city.
-  const ev = s.activity.event;
-  if (ev && ev.id !== p.activity.event?.id) {
+  const ev = s.activity.events.at(-1);
+  if (ev && !p.activity.events.some(old => old.id === ev.id)) {
     const id = ACTIVITY_CUE[ev.kind];
     if (id) cue(id);
-  }
-  if (s.noisePulses !== p.noisePulses && s.noisePulses.length) {
-    const top = s.noisePulses[s.noisePulses.length - 1]!.id;
-    const prevTop = p.noisePulses.length ? p.noisePulses[p.noisePulses.length - 1]!.id : -1;
-    if (top > prevTop) cue('world.noise');
   }
   if (s.pendingEvent && !p.pendingEvent) cue('world.event');
 
@@ -245,6 +241,8 @@ function diffCombat(s: State, p: State): void {
     cue(kind === 'human' ? 'combat.enemy.human' : kind === 'animal' ? 'combat.enemy.animal' : 'combat.enemy.zombie', 120);
   }
   if (!b) return;
+  if (openingThreat(b) && (!a || !openingThreat(a))) cue('combat.swing');
+  if (b.opening === 'interrupted' && a?.opening !== 'interrupted') cue('combat.hit');
   const imp = b.impact;
   if (imp && imp.id !== a?.impact?.id) {
     // The player's own action: a swing or a shot first, then how it landed.

@@ -22,7 +22,7 @@ import { holsteredFirearm, loadedRoundsOf, magazineSizeFor } from '../../game/fi
 import { fullEquipment } from '../../game/equipmentSlots';
 import { conditionBarColor } from '../../game/itemTileColor';
 import type { EquipSlot } from '../../game/types';
-import { sumTraitMod } from '../../game/character';
+import { hasTraitFlag, sumTraitMod } from '../../game/character';
 import {
   countOf,
   FIELD_REPAIRS,
@@ -44,7 +44,9 @@ import { CarriedList } from './CarriedList';
 import { LoadStatusIcon } from '../LoadStatusIcon';
 import { useDiscardGate } from './useDiscardGate';
 import { torsoCarryMult } from '../../game/survival';
-import { itemName, useT } from '../../i18n';
+import { instanceName, itemName, traitEffects, useT } from '../../i18n';
+import { sheetRow } from '../../game/statSheet';
+import { useLiveStatSheet } from '../useLiveStatSheet';
 import { tip } from '../tips';
 
 const PC_INVENTORY_HINT_KEYS = [
@@ -98,6 +100,30 @@ function InventoryControlsHint({ coarse }: { coarse: boolean }): ReactNode {
 
 export type InventoryLayout = 'full' | 'backpack' | 'equipStash';
 
+function GearSummary({ loadKg, overloaded }: { loadKg: number; overloaded: boolean }) {
+  const { t } = useT();
+  const sheet = useLiveStatSheet();
+  if (!sheet) return null;
+  const attackRow = sheetRow(sheet, 'attack');
+  const defenseRow = sheetRow(sheet, 'defence');
+  if (!attackRow || !defenseRow) return null;
+  const attack = Math.round(attackRow.total);
+  return (
+    <dl className="grid grid-cols-3 divide-x divide-white/10 rounded-md border border-white/10 bg-black/25 py-2 text-center">
+      {[
+        [t('ui.survivor.defence'), defenseRow.total, 'text-signal'],
+        [t('ui.survivor.attack'), attack >= 0 ? `+${attack}` : attack, 'text-signal'],
+        [t('ui.survivor.carry'), `${loadKg.toFixed(1)} kg`, overloaded ? 'text-hiss' : 'text-signal'],
+      ].map(([label, value, tone]) => (
+        <div key={label}>
+          <dt className="text-label text-white/60">{label}</dt>
+          <dd className={`text-read tabular-nums ${tone}`}>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function InventoryPanel({
   onClose,
   layout = 'full',
@@ -118,6 +144,7 @@ export function InventoryPanel({
   const locations = useGame((s) => s.locations);
   const applyItem = useGame((s) => s.applyItem);
   const rotateItem = useGame((s) => s.rotateItem);
+  const sortBackpack = useGame((s) => s.sortBackpack);
   const transferItem = useGame((s) => s.transferItem);
   const equipItem = useGame((s) => s.equipItem);
   const unequipItem = useGame((s) => s.unequipItem);
@@ -131,6 +158,7 @@ export function InventoryPanel({
     selectedUid,
     setSelectedUid,
     multiSelected,
+    clearMultiSelected,
     requestDiscard,
     dragUid,
     dragUids,
@@ -166,6 +194,8 @@ export function InventoryPanel({
     null;
 
   const showInspect = layout === 'full';
+  const desktopGear = layout === 'equipStash';
+  const [stashClosed, setStashClosed] = useState(false);
   const showEquip = layout === 'full' || layout === 'equipStash';
   const showBackpack = layout === 'full' || layout === 'backpack';
   const showStash = layout === 'full' || layout === 'equipStash';
@@ -220,12 +250,6 @@ export function InventoryPanel({
         tip={fx ? <LoadTipBody fx={fx} t={t} title={t('ui.inventory.carry')} /> : t('ui.inventory.carry')}
       >
         <span className="sr-only">{t('ui.inventory.carry')}</span>
-        <span className="h-1 w-12 shrink-0 overflow-hidden rounded-full bg-white/10" aria-hidden>
-          <span
-            className={`block h-full rounded-full transition-[width] duration-200 ${barClass}`}
-            style={{ width: `${Math.min(100, loadPct)}%` }}
-          />
-        </span>
         <span
           className={`whitespace-nowrap tabular-nums ${fx ? loadTierTone(fx) : 'text-white/60'} ${fx && loadTierShown(fx) ? 'font-semibold' : ''}`}
         >
@@ -427,8 +451,14 @@ export function InventoryPanel({
         </div>
       )}
 
+      {desktopGear && (
+        <h3 className="flex items-center justify-between text-plate text-white/80">
+          {t('ui.inventory.wornGear')}
+          <span className="text-body tabular-nums text-white/60">{equippedList.length} / {EQUIP_SLOTS.length}</span>
+        </h3>
+      )}
       {showEquip && (
-        <div className="grid grid-cols-4 gap-2">
+        <div className={`grid gap-2 ${desktopGear ? 'grid-cols-3' : 'grid-cols-4'}`}>
           {EQUIP_SLOTS.map(({ slot, icon }) => {
             const inst = equipment[slot];
             const eDef = inst ? itemDef(inst.defId) : null;
@@ -475,30 +505,48 @@ export function InventoryPanel({
                 onPointerMove={(e) => {
                   if (inst) onItemPointerMove(e, inst);
                 }}
-                className={`relative flex min-h-[64px] flex-col items-center justify-center gap-0.5 overflow-hidden rounded border p-1.5 text-center ${
+                className={`relative flex min-w-0 flex-col items-center overflow-hidden border text-center ${desktopGear
+                  ? 'min-h-[108px] justify-start gap-1 rounded-lg px-1.5 pb-3 pt-2'
+                  : 'min-h-[64px] justify-center gap-0.5 rounded p-1.5'} ${
                   highlighted
                     ? drag?.target && 'valid' in drag.target && drag.target.valid
                       ? 'border-signal bg-signal/20'
                       : 'border-hiss bg-hiss/10'
                     : selectedHere
-                      ? 'border-signal bg-signal/10'
+                      ? desktopGear ? 'border-amber-400 bg-amber-400/10' : 'border-signal bg-signal/10'
                       : twoHandBlocked
                         ? 'border-white/5 bg-black/20 opacity-50'
-                        : 'border-white/10 bg-black/40'
+                        : desktopGear && inst
+                          ? 'border-white/20 bg-gradient-to-b from-white/10 to-white/[0.025] hover:border-amber-300/60'
+                          : 'border-white/10 bg-black/40'
                 } ${inst ? 'cursor-pointer' : ''}`}
                 {...tip(slotTip)}
               >
-                {cond != null && condWash && (
+                {desktopGear && cond != null && inst ? (
+                  <div className="pointer-events-none absolute inset-x-2 bottom-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+                    <div className="h-full rounded-full" style={{ width: `${cond}%`, background: conditionBarColor(conditionOf(inst), cond === 0) }} />
+                  </div>
+                ) : cond != null && condWash && (
                   <div
                     className="pointer-events-none absolute inset-x-0 bottom-0"
                     style={{ height: `${cond}%`, background: condWash }}
                     aria-hidden
                   />
                 )}
-                <span className="relative z-[1] text-label uppercase text-white/40">
+                <span className={`relative z-[1] text-label uppercase ${desktopGear ? 'text-white/60' : 'text-white/40'}`}>
                   {t(`ui.slots.${slot}`)}
                 </span>
-                {eDef && inst ? (
+                {desktopGear ? (
+                  <>
+                    <div className="flex h-11 items-center">
+                      {eDef ? <Icon name={itemIcon(eDef)} size={42} /> :
+                        <Icon name={slot === 'firearm' ? 'item.pistol' : icon} size={32} className="opacity-25 grayscale" />}
+                    </div>
+                    <span className="w-full break-words text-label text-white/90">
+                      {inst ? instanceName(inst, locale) : twoHandBlocked ? '2H' : freeHand ? t('ui.inventory.freeHand') : null}
+                    </span>
+                  </>
+                ) : eDef && inst ? (
                   <Icon name={itemIcon(eDef)} size={18} className="relative z-[1]" />
                 ) : twoHandBlocked ? (
                   <span className="relative z-[1] text-micro text-white/25">2H</span>
@@ -515,11 +563,43 @@ export function InventoryPanel({
         </div>
       )}
 
+      {desktopGear && <GearSummary loadKg={loadKg} overloaded={loadKg > carry} />}
+
       {showBackpack && (
         <>
           <InventoryGrid
             grid={BACKPACK}
             title={t('ui.inventory.backpack')}
+            headerMeter={
+              <div className="mb-2.5 flex items-center gap-3">
+                <div aria-hidden className="relative h-1 flex-1 rounded-full bg-white/10">
+                  <div className="absolute inset-y-0 right-0 w-1/2 rounded-r-full bg-hiss/15" />
+                  <div
+                    className={`relative h-full rounded-full transition-[width] duration-200 motion-reduce:transition-none ${barClass}`}
+                    style={{ width: `${Math.min(100, loadPct)}%` }}
+                  />
+                  <div className="absolute -inset-y-0.5 left-1/2 w-px bg-white/80" />
+                </div>
+                {character && hasTraitFlag(character.traitIds, 'canSortBackpack') && (
+                  <button
+                    type="button"
+                    disabled={inCombat || !!drag}
+                    {...tip(inCombat ? t('ui.inventory.sortPackCombat') : traitEffects('efficient_packer', locale)[0])}
+                    className="inline-flex min-h-8 items-center gap-1.5 rounded border border-signal/30 bg-signal/5 px-2.5 text-label text-signal hover:bg-signal/15 disabled:opacity-40"
+                    onClick={() => {
+                      clearMultiSelected();
+                      setSelectedUid(null);
+                      sortBackpack();
+                    }}
+                  >
+                    <svg aria-hidden width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
+                      <path d="M1 1h7v5H1zM10 1h3v5h-3zM1 8h3v5H1zM6 8h7v5H6z" />
+                    </svg>
+                    {t('ui.inventory.sortPack')}
+                  </button>
+                )}
+              </div>
+            }
             titleAccessory={
               <span className="flex min-w-0 items-center gap-2">
                 {loadMeter}
@@ -597,16 +677,23 @@ export function InventoryPanel({
       )}
 
       {showStash && stashContainer && (
-        <InventoryGrid
-          grid={stashContainer}
-          title={t('ui.inventory.stashNamed', { name: hereLoc!.name })}
-          items={items}
-          selectedUid={selectedUid}
-          draggingUid={dragUid}
-          preview={gridPreview(stashContainer)}
-          gridRef={(el) => registerGrid(stashContainer, el)}
-          {...gridHandlers}
-        />
+        <div className={desktopGear ? 'rounded-lg border border-white/15 bg-black/15 p-2.5' : 'contents'}>
+          <InventoryGrid
+            grid={stashContainer}
+            title={desktopGear ? t('ui.phone.stash') : t('ui.inventory.stashNamed', { name: hereLoc!.name })}
+            stashLocation={desktopGear ? hereLoc!.name : undefined}
+            largeCells={desktopGear}
+            backdropIcon={desktopGear ? 'action.stash' : undefined}
+            collapsed={desktopGear && stashClosed}
+            onToggle={desktopGear ? () => setStashClosed(!stashClosed) : undefined}
+            items={items}
+            selectedUid={selectedUid}
+            draggingUid={dragUid}
+            preview={gridPreview(stashContainer)}
+            gridRef={(el) => registerGrid(stashContainer, el)}
+            {...gridHandlers}
+          />
+        </div>
       )}
     </div>
   );

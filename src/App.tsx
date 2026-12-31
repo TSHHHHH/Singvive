@@ -96,7 +96,7 @@ function PersistFlush() {
  * continued. The worldwide board only accepts a score against a registered run.
  */
 function RunRegistration() {
-  const seed = useGame((s) => (s.phase === 'game' ? s.seed : ''));
+  const seed = useGame((s) => (s.phase === 'game' && !s.prologue ? s.seed : ''));
   useEffect(() => {
     if (seed) void ensureRunRegistered(seed);
   }, [seed]);
@@ -127,6 +127,7 @@ function ScreenFallback() {
 
 export default function App() {
   const phase = useGame((s) => s.phase);
+  const inStory = useGame(s => !!s.prologue);
   const instance = useSingleInstance();
 
   if (instance !== 'owner') {
@@ -158,10 +159,12 @@ export default function App() {
         )}
         {phase === 'spawn' && <SpawnSelect />}
         {/* Combat is an overlay panel inside the game screen — no phase switch. */}
-        {phase === 'game' && <GameScreen />}
+        {phase === 'game' && (inStory
+          ? <div className="flex h-full min-h-0 flex-col"><GameScreen /></div>
+          : <GameScreen />)}
         {phase === 'death' && <DeathScreen />}
       </Suspense>
-      {import.meta.env.DEV && <DevToolsMenu />}
+      {import.meta.env.DEV && !inStory && <DevToolsMenu />}
       {import.meta.env.DEV && <DevLootBrowser />}
       {import.meta.env.DEV && <DevEnemyBrowser />}
       {import.meta.env.DEV && <DevIconBrowser />}

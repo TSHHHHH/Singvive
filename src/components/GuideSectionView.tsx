@@ -25,9 +25,9 @@ export function GuideSectionView({
         </h3>
       )}
       <GuideDiagram topic={section.id} />
-      <ul className="mt-2 flex flex-col gap-1.5 text-body leading-relaxed text-white/55">
+      <ul className="mt-3 flex list-disc flex-col gap-3 pl-5 text-read text-concrete-50 marker:text-concrete-400">
         {section.bullets.map((b, i) => (
-          <li key={i}>{b}</li>
+          <li className="max-w-prose pl-1" key={i}>{b}</li>
         ))}
       </ul>
     </section>

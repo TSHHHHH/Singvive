@@ -1,5 +1,132 @@
 {
   "ui": {
+    "prologue": {
+      "sevenFloors": "Seven floors down. I should find something to protect myself.",
+      "ajar": "Next door, the gate at #07-02 hangs half open. A pipe wrench sticks out of a toolbox just inside.",
+      "selectRoom": "You’re on Level 7. Select the half-open flat.",
+      "pushDoor": "Push the door open to search inside.",
+      "clang": "The toolbox lid slams shut. A moment later, something thumps against a door downstairs.",
+      "heat": "Noise raises heat. Hotter landings are more dangerous on the way down.",
+      "stairs": "Find the stairs",
+      "descend": "Select Level 01 to take the stairs down.",
+      "bicycle": "On the fourth floor you step over a child’s bicycle. Claws scrape the other side of a door. You reach the void deck without stopping.",
+      "leaveBlock": "Leave the block through the void deck.",
+      "deckUmbrella": "A yellow umbrella lies by the benches, one rib snapped. You know the crooked stitches on that patch. Mei’s.",
+      "options": "Story options",
+      "readClock": "Searching, walking and resting take time.",
+      "checkStatus": "Check vitals",
+      "readVitals": "You’re thirsty. Low energy limits how far you can walk.",
+      "findWater": "Find water",
+      "searching": "Wait for the search to finish.",
+      "take": "Choose “Take all found” to pack your supplies.",
+      "choose": "Fight or Flee. You might get caught if you run.",
+      "afterFight": "Select Continue.",
+      "backMap": "Return to the map.",
+      "openPack": "Tap {name}.",
+      "makeDressing": "Use the rags to craft two improvised bandages.",
+      "body": "Open Status to treat your arm.",
+      "statusObjectives": "Open Status for the evacuation notice.",
+      "openObjective": "Open the evacuation notice.",
+      "pickSite": "Select {name} on the map.",
+      "confirmTravel": "Check the energy cost, then travel to {name}.",
+      "openStation": "Tap the station name.",
+      "recover": "Search again for the missing supplies.",
+      "keepPlaying": "Keep playing this run · Unranked",
+      "unranked": "The Last Message · Unranked",
+      "chapterFlat": "Three nights in Bishan",
+      "chapterStreet": "Downstairs",
+      "chapterShop": "Behind the shutter",
+      "chapterWound": "Blood on your sleeve",
+      "chapterPharmacy": "The empty pharmacy",
+      "chapterStation": "The last message",
+      "mei": "Mei",
+      "you": "You",
+      "rahim": "Uncle Rahim",
+      "doctor": "Dr Tan",
+      "shelters": "Months since the outbreak. A car park, a furniture showroom, then this corner flat in Bishan. Three nights here already.",
+      "gate": "The gate still locks. The corridor is quiet. A family we’ve never met smiles from a frame beside the TV.",
+      "wake": "Mei? … How long was I out?",
+      "missing": "Her pack is gone. Under the water bottle, a page torn from an exercise book.",
+      "notebook": "Exercise book",
+      "firstNote": "Kor,\nYour fever came back last night. We’re out of medicine. I’ll try the shops by the interchange.\n\nDrink the water. Half a packet of biscuits in my small bag. Back before lunch!\n\n— Mei\nP.S. Stop sleeping on my pillow.",
+      "pillow": "Your pillow? We found it here. … Wait. My watch says 2:37. She’s late.",
+      "search": "Search the flat for water.",
+      "mattresses": "Kor! Two mattresses! And they’re dry!",
+      "luxury": "Wah. Luxury hotel already.",
+      "sleep": "Tonight can we both sleep at the same time?",
+      "rain": "Rain taps against the windows. Her mattress is cold.",
+      "drink": "Drink bottled water.",
+      "eat": "Eat the snacks.",
+      "walkway": "She’d have taken the covered walkway past the provision shop. I’ll start there.",
+      "travel": "Walk to the provision shop.",
+      "umbrella": "A yellow umbrella lies under the bent shutter. Mei stitched that patch herself.",
+      "equip": "Equip the pipe wrench.",
+      "shutter": "The shutter rattles. Something knocks back.",
+      "contact": "Enter the shop.",
+      "fled": "You slip through the side door. A jagged edge cuts your left arm.",
+      "won": "The infected falls. You scrape your left arm on the broken shutter.",
+      "warning": "Who’s there? Don’t come any closer.",
+      "ask": "Have you seen a young woman in a yellow raincoat?",
+      "biscuits": "The one looking for fever medicine? She gave me biscuits this morning. Wouldn’t take anything.",
+      "half": "… That explains the half packet.",
+      "pharmacyLead": "You’re her brother, ah? I told her the pharmacy was empty. She wanted to see for herself.",
+      "cupboard": "Aiyoh, your arm. There’s clean cloth in that cupboard.",
+      "craft": "Open Craft to make bandages.",
+      "treat": "Bandage your left arm.",
+      "rest": "Go ahead. I just need to rest a bit.",
+      "choice": "Rahim hides a cut under his sleeve.",
+      "leave": "Take the back lane. Quieter there.",
+      "helped": "Just like your sister. Thank you. Take the back lane, it’s quieter.",
+      "receipt": "Search the pharmacy counter.",
+      "clinicNotice": "Notice taped to the medicine cabinet",
+      "relocation": "PHARMACY CLOSED\n\nRemaining supplies transferred to the first aid post at Bishan MRT. Follow the red crosses from Exit A.\n\nDr Tan",
+      "home": "A red cross. There’s one on the pillar outside. She’d have seen it too.",
+      "station": "Reach Bishan MRT.",
+      "redCross": "The last red cross points down to the platform. A crash shakes the stairs. Through the dust, a man in bloodstained scrubs is pulling at a slab of concrete.",
+      "hands": "Stay back! Mei and the others dropped the fire shutter on the horde. When the crowd hit it, the whole ceiling came down. They’re trapped on the tunnel side.",
+      "plea": "Mei! It’s Kor! Can you hear me?",
+      "meiReply": "Kor? Down here! See my fingers? I got your medicine from Dr Tan. Give me your hand.",
+      "evacuation": "That shutter won’t hold much longer! Mei, take the others south. Now!",
+      "medicine": "Through a crack barely wide enough for two fingers, Mei pushes a blister pack into your palm. You catch her little finger with yours.",
+      "blocked": "The tunnel collapsed behind Mei. Reach Braddell by road.",
+      "lastWords": "Kor, don’t dig. The others are waiting for me. Meet me at Braddell, okay? You still owe me chicken rice.",
+      "promise": "Extra rice. I remember. I’ll be there.",
+      "planner": "Select Route to see Mei’s path.",
+      "braddell": "Braddell’s one stop south. Take the road. I’ll tell the crew to look out for a yellow raincoat.",
+      "radio": "Dr Tan connects a battery to his radio. A fresh evacuation notice cuts through the static.",
+      "locate": "Locate the evacuation point. Only the map moves.",
+      "board": "Report to the crew, then board before time runs out.",
+      "holdOn": "Braddell. Two plates, extra rice.",
+      "bishan": "Bishan",
+      "memory": "  /  Three nights ago",
+      "next": "Continue ▾",
+      "reveal": "Reveal text",
+      "pause": "Pause auto",
+      "auto": "Auto",
+      "normal": "Text · 1×",
+      "fast": "Text · 2×",
+      "instant": "Text · Instant",
+      "skip": "Skip to next action ›",
+      "back": "Back",
+      "history": "History",
+      "exit": "Save & exit",
+      "focus": "Show on map",
+      "inventory": "Inventory",
+      "crafting": "Crafting",
+      "objectives": "Objectives",
+      "complete": "Prologue complete",
+      "unchanged": "Your regular survival save is unchanged.",
+      "menu": "Return to menu",
+      "share": "Here, take my water.",
+      "help": "Let me dress that cut. (+10 min)",
+      "hurry": "I have to find Mei.",
+      "drinkPhone": "Tap the water bottle and drink.",
+      "eatPhone": "Tap the snacks and eat.",
+      "equipPhone": "Tap the pipe wrench and equip it.",
+      "drinkDesktop": "Double-click the water bottle to drink.",
+      "eatDesktop": "Double-click the snacks to eat.",
+      "equipDesktop": "Double-click the pipe wrench to equip it."
+    },
     "crossing": {
       "log": {
         "noticed": "The route crosses {hazards}. You stop at the departure point to decide how to proceed.",
@@ -286,7 +413,28 @@
       "theirInterval": "Seconds per their action",
       "damageTip": "Damage per hit",
       "defenceTip": "What the other side has to beat",
+      "opening": {
+        "rush": "Pounce · +½ gauge",
+        "aim": "Taking aim · +2 attack",
+        "smash": "Heavy blow · +3 damage",
+        "auto": "Guarded · bonus blocked",
+        "switch": "Guarded blocks bonus",
+        "guarded": "Guarded neutralised the opening bonus.",
+        "stopped": "Interrupted · enemy gauge reset",
+        "used": "{action} · Enemy gauge reset (−{cost} energy).",
+        "delay": "Reset gauge · −{cost} energy",
+        "trolley": "Shove trolley",
+        "rack": "Topple shelf",
+        "bed": "Push bed",
+        "chair": "Throw chair",
+        "desk": "Tip desk",
+        "gate": "Vault fare gate",
+        "debris": "Kick debris",
+        "door": "Slam door",
+        "hedge": "Duck behind hedge"
+      },
       "fxMiss": "MISS",
+      "lastHit": "Last hit · {part} −{damage} HP",
       "fxDodge": "DODGE",
       "fxBlock": "BLOCK",
       "fxCrit": "CRIT",
@@ -488,7 +636,7 @@
       "metersFromSpawn": "{m} m from spawn",
       "danger": "Danger",
       "searchRisk": "Search risk",
-      "searchRiskTip": "How likely the next search here turns into a fight — night, noise and the neighbourhood all count. Drops right after a fight here, creeps up the longer you rummage.",
+      "searchRiskTip": "How likely the next search here turns into a fight — night, weather and the neighbourhood all count. Drops right after a fight here, creeps up the longer you rummage.",
       "searchRiskLow": "Quiet",
       "searchRiskUneasy": "Uneasy",
       "searchRiskHigh": "Likely a fight",
@@ -616,6 +764,8 @@
       "looseEmpty": "Nothing loose. Anything that won't fit the pack lands here.",
       "carriedNoMatch": "Nothing carried matches this filter.",
       "sortBy": "Sort",
+      "sortPack": "Sort",
+      "sortPackCombat": "You can only sort your backpack outside combat.",
       "sort": {
         "weight": "Weight",
         "perUnit": "kg / unit",
@@ -638,6 +788,9 @@
       "loadMag": "Load into holstered gun",
       "confirmAbandon": "Confirm — abandon leftover & continue",
       "stashLocked": "Location stash locked while in the tunnels.",
+      "gearAndStash": "Equipment & stash",
+      "wornGear": "Equipped gear",
+      "stashHint": "Drag items from your backpack to store them here.",
       "stashNamed": "Stash · {name}",
       "dropGone": "Gone for good — but the weight goes with it",
       "twoHandBlocked": "Blocked by two-handed weapon",
@@ -989,7 +1142,7 @@
       "noActiveWindow": "No active evac window.",
       "windowCloses": "Window closes in {window}",
       "horde": "Horde · {label}",
-      "hordeBlurb": "Noise draws attention nearby. Local disturbances fade with game time; quiet ground is not guaranteed safe. Survival has no island-wide deadline.",
+      "hordeBlurb": "Flames mark sites where hostile events are more likely. Heat cools one level per hour. Select a ! marker to see an optional event.",
       "leadsNotes": "Map notes to decipher: {count}",
       "leadsRumours": "Rumoured sites marked: {count}",
       "leadsBoth": "{notes} note(s) to read · {rumours} rumour(s) on map",
@@ -2708,6 +2861,14 @@
       "handIn": "hand in at any {name} site"
     },
     "place": {
+      "settlementView": "Drag to rotate · Scroll to zoom",
+      "left": "Rotate left",
+      "right": "Rotate right",
+      "reset": "Reset view",
+      "closer": "Zoom in",
+      "farther": "Zoom out",
+      "noScene": "3D view unavailable. Choose a facility below.",
+      "board": "Job board",
       "map": "Map",
       "mapHint": "Look at the map to plan your next move (M)",
       "backHint": "Back to {name} (M)",
@@ -2771,6 +2932,16 @@
       "boarded": "You board the evacuation flight and leave Singapore safely.",
       "searchAfterEvent": "The situation at {name} is resolved. You can continue searching."
     },
+    "heat": {
+      "notice": "{what} at {name} · Investigate within 2 hours.",
+      "car_alarm": "Car alarm",
+      "gunfire": "Gunfire",
+      "shutter": "Rattling shutter",
+      "scavengers": "Scavengers",
+      "remaining": "{n} min left",
+      "risk": "Hostile events ×{n} here · Cools one level per hour",
+      "investigate": "Investigate"
+    },
     "disturbance": {
       "made": {
         "gunshot": "Your shots crack between the blocks. Within {m} m everything is awake for {h} h.",
@@ -2797,9 +2968,9 @@
         "hdb_alarm": "Block alarm",
         "barricade": "Broken barricade"
       },
-      "tagLoud": "Loud: stirs up {m} m for {h} h",
-      "tagRisk": "If it fails: stirs up {m} m for {h} h",
-      "tagQuiet": "Success ends the disturbance",
+      "tagLoud": "Raises heat here",
+      "tagRisk": "Failure raises heat here",
+      "tagQuiet": "Success clears heat here",
       "needsGun": "(needs a loaded gun)",
       "badge": "{what} nearby · {h} h left",
       "badgeQuiet": "No disturbance here",
@@ -3015,98 +3186,87 @@
     "survive": {
       "title": "Survive",
       "bullets": [
-        "Hunger, thirst and infection change with elapsed time. Energy normally drains with time, but surface walking charges by distance instead. Hunger or thirst below 35 starts eating limb HP.",
-        "Health is the sum of your six limbs — see the Body topic for how each injury changes travel, aim, and stamina. Major bleeds block regen until bandaged. High infection brings fever: you tire faster, heal slower and drain HP until antibiotics bring it down. Spoiled food and murky water upset your stomach; Po Chai settles it.",
-        "Before a run, pick a job seed or build traits on the same screen. Positives share one list; all negative traits are flaws. There are no trait-count caps: flaws earn points and positives spend them. Keep points left at 0 or above, and do not combine conflicting traits or pick the same trait twice.",
-        "Night (after dusk) is more dangerous. Get inside before dark — the streets fill with a night swarm. After dark you only see as far as your light: fewer blips, fewer pockets on the trek card, and worse aim. A torch (off hand) or headlamp (head) pushes the dark back, but a lit survivor is easier to spot. Rest shows recovery and ambush chance; sleep still drains hunger and thirst (reduced).",
-        "Arriving nearby can identify a place by its exterior within 20–60 metres, depending on awareness, before light and weather reduce that range. An identified marker gives its name and type; danger, occupants and supplies stay unknown until you visit or gain fuller intel. Identifying a place does not clear the surrounding fog.",
-        "The dashed circle shows how far your remaining energy can take you on foot. Walking energy uses straight-line distance and your current build, injuries, hydration, equipment, traits, fitness and load. The card shows the cost and energy left on arrival; reaching the edge can leave you exhausted. Encounters can cost extra energy. Water and sealed areas still require a valid route.",
-        "Surface travel time follows the actual route. Terrain, weather and detours add time, not walking energy; hunger, thirst, injuries and the world clock still advance. There is no flat fee for each move. A fresh average survivor takes about 10 minutes per 500 metres on clear, open ground. Check your arrival time before setting out.",
-        "Hazard pockets sit between pins (horde, patrols, collapse, flood). Sense them inside your ring, route around when you can — each kind bites differently if you cross.",
-        "Singapore has already fallen. The icon beside the weather shows nearby activity: Quiet, Stirred or Hunting. Noise attracts attention locally for several game hours, including on open ground. Quiet does not mean safe: site danger and night hazards still matter. Keep moving, rest elsewhere, or give a disturbed area time to settle. There is no global countdown or automatic overrun.",
-        "Infected animals share the combat loop and can infect on a hit. Otters and monitors claim inland water, macaques and boars the catchment, dogs/cats/rats the streets.",
-        "Fights run on a shared track — whoever fills it swings. Light weapons and a free off-hand fill faster; a shield or a second blade is a real choice.",
-        "Watch the icon beside the weather for nearby activity. It briefly pulses when danger rises; tap it to open the timeline. Alarm, gunfire, shutter and scavenger scenes appear there with optional choices and costs. Outcomes and expired opportunities stay in the log. Leaving a scene does not remove its noise."
+        "Keep hunger and thirst above 35. Below that, you lose health. At zero, you die.",
+        "Select a place to check the walk. The dashed circle shows your energy range.",
+        "Distance costs energy. Detours and bad weather cost time. Check both before leaving.",
+        "Flames mean more hostile events. Select a ! marker to investigate before it expires.",
+        "Find shelter before dark. A light helps you see, but makes you easier to spot.",
+        "Rest restores energy. You still need food and water while asleep."
       ]
     },
     "body": {
       "title": "Body",
       "bullets": [
-        "Six parts add up to your total health. Wounds, dressings and splints are visible in Body. Care stabilizes injuries; it never instantly restores limb HP or cures a fracture.",
-        "Bandage, clean, relieve pain and splint independently, in any order, or leave an injury alone. Dirty wounds still recover more slowly. Cleaning is never required before bandaging.",
-        "Cuts and deep wounds hold back part of that part's max HP until they close (about half a day for a dressed cut, a day and a half for a deep wound). A wound left open for a day may turn infected and recover far slower: cleaning or antibiotics cut that risk hard, a dressing only somewhat. Antibiotics clear an infected wound.",
-        "Clean dressings support recovery and soil after about 12 hours; replace them when useful. Improvised bandages stop bleeding but leave a dirty dressing that slows recovery. Pain relief lasts 4 hours.",
-        "Fractures heal over days: 72 supported-equivalent hours, at 45% speed without support. Food, water, undisturbed sleep and less strain help recovery. A first-aid kit gives 3 comprehensive single-part treatments.",
-        "Bad legs slow map travel. The right arm affects weapon accuracy; the left affects guard and off-hand tempo. Head wounds affect aim, search and awareness. Torso wounds raise energy drain and reduce carry capacity."
+        "Open Body and select an injured part. Your health is the sum of all six parts.",
+        "Stop heavy bleeding first. You can bandage a wound before cleaning it.",
+        "Replace dirty dressings to help wounds heal. Use antibiotics for infection.",
+        "Splint fractures and rest. Injuries take time to heal.",
+        "Leg injuries slow travel. Arm and head injuries affect combat. Torso wounds reduce carrying capacity."
       ]
     },
     "fight": {
       "title": "Fight",
       "bullets": [
-        "Both markers race one track. First to the end swings. Speed is how fast you fill it — stance, weapon weight, and a free off-hand all count. Switch Aggressive / Guarded / Precision any time; Break off is the flee.",
-        "No weapon in hand means fists. They work on shamblers, walkers and small animals, but barely mark the big infected or armed people. Find something to swing.",
-        "Holster a pistol or shotgun to shoot — Fire is a separate gauge from melee. Empty + Fire reloads from a loaded magazine (pistol) or 12g shells in pack (shotgun). Wield the gun in main hand to bash; gunshots on the surface draw danger.",
-        "Out of combat: right-click a magazine + ammo box to refill, then load it into the holstered pistol. Shotguns take shells directly on the holstered gun. Typed ammo only — no global round pool."
+        "Equip a weapon before entering a risky site. Fists do little against strong enemies.",
+        "Whoever fills the action bar first attacks. Light weapons and a free off hand help you act faster.",
+        "Switch stance mid-fight. Guarded cancels the bonus from a special attack.",
+        "Pause to plan. Choose Break off to try to escape.",
+        "Holster a gun to fire it. A gun in your main hand is a melee weapon. Gunshots attract attention."
       ]
     },
     "skills": {
       "title": "Skills",
       "bullets": [
-        "Seven passive skills sit between traits and the numbers: Fighting, Shooting, Fitness, Scavenging, Medicine, Trades, Stealth. Traits still apply their own mods (soft funnel) and often grant starting skill levels — higher-cost traits can provide a stronger head start.",
-        "Practice meaningful actions to earn XP (kills, searches, treks, crafts, heals, flees). Practice XP soft-caps each day per skill so spam does not pay.",
-        "Loot and read skill books and magazines. Reading costs hours and grants a big XP chunk — or one gated level if you are still under the book's tier. Wrong-tier books stay unread.",
-        "Skills die with the run. There is no account unlock tree."
+        "Practise a skill to earn XP. Repeating the same activity pays less after the daily limit.",
+        "Read books that match your skill level. Reading takes time.",
+        "Skills reset with each new survivor."
       ]
     },
     "loot": {
       "title": "Loot",
       "bullets": [
-        "At a place, start a search: a fogged grid reveals finds one by one in real time. Street sites usually turn up a handful of items — condition tracks how wrecked the place looks.",
-        "First visit sizes up the footprint and ruin (Intact → Gutted). Ruin sets the condition band: Intact is Brand New, Damaged is Slightly Used, Ravaged is Heavily Used, Gutted is Old & Torn. A hot site does not turn junk into mint gear.",
-        "Click a fogged cell to search it next. Click found items (or Take all) into your pack; what doesn't fit the grid you carry loose. Nothing is ever left behind for lack of space.",
-        "Equipped bags change the pack's cell shape, not just its size — holes cannot hold loot. A bag also takes weight off what is packed in it (daypack 30% up to military rucksack 65%), so packing well lets you carry more. Loose items count ×1.5, rattle, and can't be reached mid-fight.",
-        "Worn kit counts toward load. Over your limit you are Heavy (slower, louder); past 150% you are Straining (can't flee, every km hurts legs and back); past 200% you are Pinned and can't walk until you drop something. The carry bar names the tier and its penalties.",
-        "Each site has limited searches. Leaving early still spends a partial charge. Take what you want — Done or Leave abandons the rest.",
-        "Map notes turn up in searches — decipher them from the pack to mark hidden sites. Faction outposts also offer daily intel when you are Known; notes are portable and one-shot.",
-        "Completed searches can also turn up a nearby lead. Read an MRT locality map, or a residential or community noticeboard, for more local destinations: five game minutes, once per site. These leads identify places without revealing their current conditions.",
-        "The Logbook tracks up to six active leads, their sources and the day you visited each destination. Show on map closes the panel and focuses the camera without starting travel. Reported facilities need checking on arrival; visited facilities are remembered without remote supply counts. Some places have a finite clean-water cache, rain shelter or stove; bring your own stove fuel.",
-        "Faction hubs start unknown. Discover them by exploring or gathering intel. The Local Contacts trait marks one hub for each of two different factions at spawn. Once you know who controls a site, its building and marker use that faction's colour; known outposts use the faction emblem. A pale ring around the marker shows selection without changing the building's colour.",
-        "Build fires and stoves at surface sites. Heat lasts 24 in-game hours from lighting, even while you are away. A pot lets you cook noodles, porridge and hot drinks. Dry noodles restore hunger only.",
-        "Portion coffee, Milo and milk before mixing. Room-temperature drinks restore half hunger and energy, with full hydration. Untreated cold water still causes infection. Boiled batches stay at the site and cool after two hours.",
-        "Rain collectors hold up to four untreated waters and fill only during rainy game hours. Rain shelters improve open-air sleep without preventing ambushes. Everyday objects can become gear, tinder or repair parts; inspect their crafting uses."
+        "Start a search. Select a hidden item to uncover it next.",
+        "Take items individually or choose Take all found. Leaving abandons unclaimed items and costs a search charge.",
+        "Pack essentials first. Loose items weigh more and are unavailable in combat.",
+        "Check the carry bar. Above 150% load you can’t flee. Above 200% you must drop or stash gear to move.",
+        "Read map notes and noticeboards for leads. Find them again in the Logbook.",
+        "Use a stove or fire to boil water. Rain collectors give untreated water."
       ]
     },
     "hdb": {
       "title": "Inside the block",
       "bullets": [
-        "Void decks open the block as a stack of landing strips beside the 3D tower. Hover a strip to light its storey; click it to take the stairs there. A block is as tall as it stands on the map, but only a handful of landings are open — the storeys between them are sealed spans. Each landing has a character: ordinary flats, a holdout, a fire floor, a nest, a picked-over floor, a roof deck (always the top landing when it turns up), or (in towers of 20+ storeys) a refuge floor whose stairs never ambush.",
-        "Every landing has its own heat. Forcing a door heats that landing fully and every other landing in the block a little, less the further away; spread alone never lifts a landing past Awake. Traps and fights carry to the landings above and below. Heat raises encounter odds, room threat and the descent DC on that landing. A landing at Swarm ambushes anyone who crosses it. Landings you are not on cool slowly (about 5 an hour), and the whole block halves while you are away.",
-        "Most loot doors are locked or barricaded. Pick a lock if you have a lockpick (quiet, consumed on the try); otherwise Force it and raise heat. A crowbar makes a smash cheaper. Click a room on your strip to see its actions. Going down rolls Dexterity + Endurance on every landing you cross, against that landing's heat — a fight stops you there. Climbing has no checks. Leave only from level 01. Walk out while any landing is at Swarm and the noise spills into the street. The block remembers: worked blocks dim on the map and the site card shows doors cleared."
+        "Enter at level 01. Select an open landing, then choose a room.",
+        "A lockpick is quiet and spent on use. Forcing a door raises heat. A crowbar helps.",
+        "Higher heat means more fights. A landing at Swarm always triggers an ambush.",
+        "Climbing is safe. On the way down, each landing can stop you in a fight. Exit at level 01."
       ]
     },
     "tunnels": {
       "title": "The tunnels",
       "bullets": [
-        "From an MRT platform, Plan tunnel travel opens the rail map. Pick a destination and choose among the fewest-stop routes. Down in the bore, service lines peel off the running line and rejoin it a few stops on — each is a real choice of what you walk through.",
-        "Confirming a route starts one crawl for the whole path. A station strip tracks the planned line, next stop, and transfers. You can exit at intermediate stations or keep walking to the far end. No surface range or weather underground. A heavy pack still wears you out; the walk itself is taxed less than the streets.",
-        "Between stations the running tunnel can split. Stay on the through line or peel into a side passage — it may run a few hops before it rejoins. Pick the node you can afford; the other way is gone once you step.",
-        "Camps offer a mat, a patch-up, or a swap — the only bunk underground. Obstructions vary: floodwater can hide a turned otter, falling debris wounds hard, a blackout eats the clock. Rare Contact is a Stalker that has been keeping pace. The Circle may toll the stairs down, and sometimes the bore itself."
+        "At an MRT station, open Route. Select a destination and compare the stops and walking time.",
+        "Confirm to enter the tunnel. You can leave at any station along the route.",
+        "Choose carefully at forks. Once you move, you can’t take the other branch.",
+        "Watch your energy and load. Camps offer rest, treatment or trade."
       ]
     },
     "evac": {
       "title": "Evac",
       "bullets": [
-        "Every run announces a known evacuation point and a closing countdown. Choose Locate next known evacuation point in Objectives to move the map camera there. Locating does not move your survivor, advance time, or reveal places along the way. Map notes and rumours are optional intel, never evacuation requirements.",
-        "Reach the point before the countdown ends and report to the crew. The first press only confirms contact; choose Board evacuation on the next press to leave. Reporting and boarding take no time, charge no cargo, and require no flare or other item. An empty backpack is welcome. Finish combat, events, searches, travel, block visits, or tunnel travel before using either action.",
-        "If you miss the window, Objectives shows a countdown to the next announcement. The next window publishes another known evacuation point. Extraction is optional; keep your supplies and injuries under control while you wait."
+        "Open Objectives to check the evacuation point and deadline. Locate moves the camera only.",
+        "Reach the point and finish any search or fight. Report to the crew, then choose Board evacuation.",
+        "Both steps are free and instant. No flare or supplies required.",
+        "Missed the window? Check Objectives for the next announcement."
       ]
     },
     "score": {
       "title": "Score",
       "bullets": [
-        "Score = (kills × 25 + carried loot value + days × 50) × day multiplier. Day 1 is ×1.0; each further day adds ×0.1.",
-        "A successful extract adds 2000 × the same day multiplier. Linger to climb the mult, then lift out late for the best board score.",
-        "Death still posts a score on this device, and to the worldwide board when you are online. Each extra day is worth more. Survive as long as you can, or extract voluntarily for a bonus; local danger, supplies and injuries remain the challenge."
+        "Earn 25 points per kill and 50 per day. Add the value of the loot you carry.",
+        "Evacuate for 2,000 extra points before the multiplier.",
+        "Multiply the total by 1.0 on day one, 1.1 on day two, and another 0.1 each day.",
+        "Death still earns a score. The prologue is unranked."
       ]
     }
   },
@@ -3809,6 +3969,13 @@
         "+30% detection radius",
         "Ambush chance halved",
         "+2 awareness"
+      ]
+    },
+    "efficient_packer": {
+      "name": "Efficient Packer",
+      "description": "Everything has its place. Even during the apocalypse.",
+      "effects": [
+        "Use Sort outside combat to merge stacks, rearrange your pack and fit loose items into free space."
       ]
     },
     "pack_rat": {

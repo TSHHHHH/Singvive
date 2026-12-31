@@ -501,6 +501,56 @@ export function arrangeOrLoose(grid: PackGrid, instances: ItemInstance[]): ItemI
   return out;
 }
 
+/** Manual Sort only. Fill packed stacks first so merging never sends anything loose. */
+export function sortBackpack(grid: PackGrid, items: ItemInstance[]): ItemInstance[] {
+  const carried = items.filter(i => isCarried(i.container));
+  const merged: ItemInstance[] = [];
+  const partial: ItemInstance[] = [];
+  for (const inst of carried.sort((a, b) => Number(a.container === LOOSE) - Number(b.container === LOOSE))) {
+    const def = itemDef(inst.defId);
+    const copy = { ...inst };
+    if (def.stackable) {
+      const index = partial.findIndex(i => i.defId === inst.defId && samePrep(i, inst));
+      if (index >= 0) {
+        const target = partial[index];
+        const add = Math.min(def.maxStack - target.stack, copy.stack);
+        target.stack += add;
+        copy.stack -= add;
+        if (target.stack === def.maxStack) partial.splice(index, 1);
+      }
+      if (!copy.stack) continue;
+      if (copy.stack < def.maxStack) partial.push(copy);
+    }
+    merged.push(copy);
+  }
+
+  const packed = merged.filter(i => i.container === BACKPACK);
+  const loose = merged.filter(i => i.container === LOOSE).sort(byGreedyPackOrder);
+  // Try fitting large loose pieces first. If that fails, compare a compact
+  // layout with the original positions, which always fit even on irregular bags.
+  const all = packGreedy(grid, merged);
+  let result: ItemInstance[];
+  if (all.ok) {
+    result = all.items;
+  } else {
+    const fill = (base: ItemInstance[]) => {
+      const placed = base.map(i => ({ x: i.x, y: i.y, ...footprint(itemDef(i.defId), i.rotated) }));
+      return [...base, ...loose.map(i => placeOnMask(grid, placed, i) ?? i)];
+    };
+    const compact = packGreedy(grid, packed);
+    result = fill(packed);
+    if (compact.ok) {
+      const candidate = fill(compact.items);
+      const looseArea = (layout: ItemInstance[]) =>
+        layout.reduce((sum, i) => sum + (i.container === LOOSE ? packArea(i) : 0), 0);
+      if (looseArea(candidate) <= looseArea(result)) result = candidate;
+    }
+  }
+  // Keep the original item order for consumers such as crafting and quick use.
+  const sorted = new Map(result.map(i => [i.uid, i]));
+  return items.flatMap(i => isCarried(i.container) ? sorted.get(i.uid) ?? [] : i);
+}
+
 /**
  * Keep the backpack items valid for the current pack silhouette. When a saved
  * run's items no longer fit (pockets shrank, a bag's grid changed), repack

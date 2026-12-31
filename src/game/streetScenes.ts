@@ -4,29 +4,12 @@ import { activeLocale, ev, pickEventProse } from './eventCopy';
 import type { Rng } from './rng';
 import type { LocationState } from './types';
 
-/**
- * Street scenes are the noise you didn't make: a car alarm somebody wired up,
- * a gunfight a few blocks over, a shutter banging in the wind, a scavenger who
- * broke cover. They find you on arrival and play exactly like a doorway scene —
- * same card, same dice — except they end on the pavement instead of sending
- * you inside.
- *
- * The loud ones arrive with their disturbance zone already placed (the alarm is
- * ringing before you decide anything); `zoneId` lets a choice end it early.
- */
+/** Optional street incidents use the doorway dice and finish outside. */
 export const STREET_KIND: Record<ActivityEventKind, StreetKind> = {
   car_alarm: 'street_car_alarm',
   gunfire: 'street_gunfire',
   shutter: 'street_shutter',
   scavengers: 'street_scavenger',
-};
-
-/** Which disturbance a scene places the moment it appears, if any. */
-export const STREET_ZONE: Record<ActivityEventKind, 'car_alarm' | 'gunfire' | 'shutter' | null> = {
-  car_alarm: 'car_alarm',
-  gunfire: 'gunfire',
-  shutter: 'shutter',
-  scavengers: null,
 };
 
 export function buildStreetScene(

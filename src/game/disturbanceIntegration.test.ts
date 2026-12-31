@@ -26,66 +26,64 @@ beforeEach(() => {
 afterEach(() => { cancelPersist(); vi.useRealTimers(); });
 
 const risk = (id = site.id) => useGame.getState().peekSearchRisk(id)!;
-const zones = () => useGame.getState().activity.zones;
+const heat = () => useGame.getState().activity.heat;
 
 function pend(event: GameEvent) {
   useGame.setState({ pendingEvent: { locationId: site.id, event }, _eventRng: new Rng('pend') });
 }
 
 describe('disturbances in play', () => {
-  it('a car alarm makes a quiet daytime shop much riskier, only nearby, until it ends', () => {
+  it('keeps heat local and separate from search ambush odds', () => {
     const quiet = risk();
-    const farQuiet = risk('far');
-    useGame.getState().disturb('car_alarm');
-    expect(risk()).toBeGreaterThan(quiet + 0.25);
-    expect(risk('far')).toBe(farQuiet);
-    useGame.setState({ hour: 11.9 });
-    expect(risk()).toBeGreaterThan(quiet + 0.25);
-    useGame.setState({ hour: 12 });
+    useGame.getState().disturb('gunshot');
+    expect(heat()).toEqual([{ locationId: site.id, until: 11 }]);
     expect(risk()).toBe(quiet);
-    // POI danger itself is never rewritten.
-    expect(useGame.getState().locations[site.id].currentDanger).toBe(1);
   });
 
-  it('does not stack: a second gunshot changes nothing, and the alarm wins over a shot', () => {
-    useGame.getState().disturb('gunshot');
-    const one = risk();
-    useGame.getState().disturb('gunshot');
-    expect(zones()).toHaveLength(1);
-    expect(risk()).toBe(one);
-    useGame.getState().disturb('car_alarm');
-    const alarm = risk();
-    useGame.getState().disturb('shutter');
-    expect(risk()).toBe(alarm);
+  it('requires presence and consumes the optional scene exactly once', () => {
+    const s = useGame.getState();
+    const incident = { id: 'activity-1', locationId: site.id, kind: 'gunfire' as const,
+      ...position, createdAt: 9, expiresAt: 11, resolved: false };
+    useGame.setState({ currentPositionId: 'far', activity: { ...s.activity, events: [incident] } });
+    s.investigateActivity(incident.id);
+    expect(useGame.getState().pendingEvent).toBeNull();
+    useGame.setState({ currentPositionId: site.id });
+    s.investigateActivity(incident.id);
+    expect(useGame.getState().pendingEvent?.event.kind).toBe('street_gunfire');
+    expect(useGame.getState().activity.events).toEqual([]);
+    s.resolveEvent('avoid');
+    s.investigateActivity(incident.id);
+    expect(useGame.getState().pendingEvent).toBeNull();
   });
 
-  it('logs a new zone once, with its reach and duration', () => {
-    const before = useGame.getState().log.length;
-    useGame.getState().disturb('gunshot');
-    useGame.getState().disturb('gunshot');
-    expect(useGame.getState().log.length).toBe(before + 1);
-    expect(useGame.getState().log[0].text).toMatch(/300 m/);
+  it('rolls once after a street fight without granting a search', () => {
+    pend({ kind: 'street_gunfire', factionId: null, title: 't', tell: '', text: '', choices: [
+      { id: 'fight', label: 'Fight', kind: 'leave', onSuccess: [{ t: 'fight', foe: 'raider' }] },
+    ] });
+    const s = useGame.getState();
+    s.resolveEvent('fight');
+    const combat = useGame.getState().combat!;
+    expect(combat.context.streetIncident).toBe(true);
+    useGame.setState({ combat: { ...combat, over: true, outcome: 'win' } });
+    s.combatContinue();
+    s.combatContinue();
+    expect(useGame.getState().activity.sequence).toBe(1);
+    expect(useGame.getState().pendingSearch).toBeNull();
+    expect(useGame.getState().locations[site.id].remainingSearches).toBe(4);
   });
 
-  it('lasts longer at night', () => {
-    useGame.setState({ hour: 22 });
-    useGame.getState().disturb('gunshot');
-    const z = zones()[0];
-    expect(z.expiresAt - z.createdAt).toBe(3);
-  });
-
-  it('a loud doorway choice leaves a zone and still gets you in', () => {
+  it('a loud doorway choice raises heat and still gets you in', () => {
     pend({ kind: 'locked_door', factionId: null, title: 't', tell: '', text: '', choices: [
       { id: 'smash', label: 'Smash', kind: 'leave', onSuccess: [
         { t: 'disturb', kind: 'loud' }, { t: 'mark', mark: { door: true } }, { t: 'deny', line: 'in' }] },
     ] });
     useGame.getState().resolveEvent('smash');
-    expect(zones().map((z) => z.kind)).toEqual(['loud']);
+    expect(heat()[0].locationId).toBe(site.id);
     expect(useGame.getState().locations[site.id].doorForced).toBe(true);
     expect(useGame.getState().pendingEvent).toBeNull();
   });
 
-  it('a warning shot spends a round and leaves a gunshot zone', () => {
+  it('a warning shot spends a round and raises heat', () => {
     const gun = { uid: 'g', defId: 'pistol', stack: 1, container: 'equipment', x: 0, y: 0, rotated: false,
       loadedRounds: 3, condition: 100 } as unknown as ItemInstance;
     useGame.setState({ equipment: { ...useGame.getState().equipment, firearm: gun } });
@@ -95,7 +93,7 @@ describe('disturbances in play', () => {
     ] });
     useGame.getState().resolveEvent('warn');
     expect(useGame.getState().equipment.firearm?.loadedRounds).toBe(2);
-    expect(zones().map((z) => z.kind)).toEqual(['gunshot']);
+    expect(heat()[0].until).toBeGreaterThanOrEqual(11);
   });
 
   it('leaves the encounter pending when a warning shot cannot be fired', () => {
@@ -131,18 +129,18 @@ describe('disturbances in play', () => {
     expect(useGame.getState().items).toEqual([food, bandage, { ...carriedFood, stack: 1 }]);
   });
 
-  it('using the car alarm as cover buys one search that ignores the zone', () => {
+  it('using the car alarm as cover buys one search that halves ambush odds', () => {
     const quiet = risk();
     useGame.getState().disturb('car_alarm');
     const loud = risk();
     const s = useGame.getState();
     const event = buildStreetScene('car_alarm', new Rng('scene'), s.locations[site.id], {
       day: s.day, time: 'day', weather: 'clear', standing: s.factionStanding,
-    }, zones()[0].id);
+    }, site.id);
     expect(event.kind).toBe('street_car_alarm');
     pend(event);
     useGame.getState().resolveEvent('cover');
-    expect(risk()).toBe(quiet);
+    expect(risk()).toBe(quiet / 2);
     // Leaving it ringing past the hour of cover brings the danger back.
     useGame.setState({ hour: 10.5 });
     expect(risk()).toBe(loud);

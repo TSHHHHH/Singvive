@@ -250,7 +250,7 @@ export function BodyCareList({ bodyParts, feedback, highlighted, onHover }: {
                     const text = offerText(offer, partName);
                     const armed = rowPick?.key === offer.key && rowPick.armed;
                     return (
-                      <button key={offer.key} type="button" disabled={locked}
+                      <button key={offer.key} type="button" disabled={locked} data-care={id} data-supply={offer.defId}
                         className={`care-action relative flex ${coarse ? 'h-9 w-9' : 'h-7 w-7'} items-center justify-center rounded border text-concrete-100 disabled:cursor-not-allowed disabled:opacity-40 ${armed ? 'border-astral/80 bg-astral/15' : 'border-white/20 bg-white/[0.07] hover:bg-white/15'}`}
                         {...tip(text)} aria-label={text.replace(/\n/g, '. ')} aria-pressed={coarse ? armed : undefined}
                         onClick={() => {

@@ -245,22 +245,12 @@ goes flat. MapLibre zoom is the old Leaflet zoom − 1 (the saved zoom key moved
   `WeatherFx` drops its flat tint layers and keeps only the moving ones (rain sheet, haze drift,
   heat shimmer); 2D is unchanged. `window.__atmosphere` is the live driver in DEV (`strike()`).
 
-**Local activity.** `src/game/activity.ts` owns the pure, seed-driven spatial source field and
-street-event scheduler. Pressure starts at **0.42**, combines nearby sources, and maps to
-**Quiet / Stirred / Hunting**. At most **32** sources persist, each fading over **6 game hours**.
-Player noise pulses also enter this field; noise animation remains presentation state.
-Arrival opportunities require **250 m** of accumulated movement, arrival **250 m** from the
-previous attempt's anchor and **2 game hours** between attempts, with at most **3 incidents per
-day**. Failed rolls consume cooldown too. Seeded memory prevents reloads from rerolling the same arrival.
-The four incidents are car alarm, shutter, gunfire and scavengers; decisions expire after
-**1.5 game hours**. Store responses validate surface context, **120 m** proximity, available
-supplies and an unresolved live decision before charging time and granting rewards. See
-[GAME_DESIGN.md §3.15](GAME_DESIGN.md#315-noise--nearby-activity) for costs and outcomes.
-Responding reduces source intensity to **45%**; dismissing only resolves the choice. Source
-decay, bounded validation and event scheduling are pure logic; rewards and inventory changes
-remain store actions. Sources and event memory persist under **`singvive.run.v7`**, with safe
-defaults for existing saves and the existing debounce/flush policy. The global escalation,
-automatic overrun ending and geographic front no longer drive gameplay.
+**Local activity.** `src/game/activity.ts` rolls seeded incidents on committed actions.
+It stores up to 24 recent site IDs, 24 heat expiry times, three incidents and
+the roll sequence in the existing v7 save. Nearby targets come from recent visits,
+keeping work bounded. Route pressure stays at 0.42. The store checks presence,
+expiry and conflicting actions before handing an incident to the street scene resolver.
+See [GAME_DESIGN.md §3.15](GAME_DESIGN.md#315-site-heat-and-temporary-map-events).
 
 **Evacuation and surface crossings.** `goal.ts` validates published evacuation destinations
 with a straight-route scan and at most three deterministic A* detours. Interactive map routing
@@ -302,7 +292,7 @@ abort the gesture without moving or discarding an item. Item hover cards pin aft
 seconds on desktop and then allow crafting-detail expansion and item actions. Close with
 the close button, outside click or Escape; scrolling the source or starting a drag also
 dismisses the card. Touch keeps its hold-to-inspect behavior.
-An `ActivityBadge` beside weather shows Quiet / Stirred / Hunting and opens the timeline. Phone chrome repeats the compact weather/activity pair. Optional incidents use `GameLogEntry.activityEvent` snapshots, rendered by `ActivityEventCard`; outcomes survive replacement, expiry and v7 reloads. The Island front
+Map markers show site heat and optional incidents. The location card displays risk, time left and the investigation action. The Island front
 control and neighbourhood status wash are removed. A pinned map footer holds the 3D and Rail map toggles.
 The phone keeps those toggles on the map, `showModeToggles`), with panels in the slide-out beside it; the map fills the rest. The rail, slide-out
 and phone tabs share the existing shell; the timeline column renders only below `lg`. Hotkeys `1`–`9`
@@ -960,7 +950,7 @@ i18n key guards:
 `combat`, `wilds`, `events`, `inventory`, `firearms`, `intel`, `logGroup`, `persistRun`, `rng`,
 `crafting`, `survival`, `storage`, `dev/catalogs`, `i18n/messageKeys`.
 
-Vitest runs in the **node** environment. The local activity suite covers the pure spatial field,
+Vitest runs in the **node** environment. The local activity suite covers site heat,
 event gates and saved-state normalization. `src/api/scoreRules.test.ts` covers long-run score
 plausibility and the Worker submission boundary with a D1 test double. Component and hook flows,
 map presentation and full playthroughs still require browser checks; targeted store tests do not

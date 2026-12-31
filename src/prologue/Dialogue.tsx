@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { cast, type Line } from './story';
 
+const control = 'rounded-sm border border-concrete-600 bg-concrete-900 px-3 py-2 text-body text-concrete-200 hover:border-signal hover:text-signal aria-pressed:bg-signal aria-pressed:text-concrete-950';
+
 export type Translate = (copy: string) => string;
 
 export function Dialogue({ line, t, next, skip, auto, toggleAuto, speed, cycleSpeed }: {
@@ -10,6 +12,7 @@ export function Dialogue({ line, t, next, skip, auto, toggleAuto, speed, cycleSp
 }) {
   const reduce = useReducedMotion();
   const { portrait, paper, memory } = line;
+  const isKor = portrait === 2 || portrait === 3;
   const copy = t(line.text);
   const [length, setLength] = useState(0);
   const complete = reduce || !speed || !!paper || length >= copy.length;
@@ -27,43 +30,45 @@ export function Dialogue({ line, t, next, skip, auto, toggleAuto, speed, cycleSp
     <div className="mx-auto w-full max-w-3xl">
       <button
         className={paper
-          ? 'mx-auto block w-full max-w-md rotate-[-1deg] bg-[#e3d7b9] p-6 text-left text-stone-900 shadow-2xl'
-          : 'flex w-full items-end overflow-hidden rounded-sm border border-white/20 bg-[#091213]/95 text-left shadow-2xl'}
+          ? 'mx-auto block w-full max-w-md rotate-[-1deg] bg-concrete-50 p-6 text-left text-concrete-950 shadow-signage'
+          : 'flex w-full items-center overflow-hidden rounded-sm bg-concrete-900 text-left text-concrete-50 shadow-signage'}
         onClick={() => complete ? next() : setLength(copy.length)}
       >
         {portrait !== undefined && (
-          <span className="aspect-square w-1/3 max-w-52 shrink-0 self-center bg-cover"
+          <span className="aspect-square w-1/3 max-w-52 shrink-0 border-r border-concrete-600 bg-cover"
             aria-hidden
             style={{
-              backgroundImage: 'url(/prologue-cast.png)',
-              backgroundSize: '400% 200%',
-              backgroundPosition: (portrait % 4) * 100 / 3 + '% ' + Math.floor(portrait / 4) * 100 + '%',
+              backgroundImage: isKor ? 'url(/prologue-kor.png)' : 'url(/prologue-cast.png)',
+              backgroundSize: isKor ? '200% 100%' : '400% 200%',
+              backgroundPosition: isKor
+                ? (portrait === 2 ? 'left center' : 'right center')
+                : (portrait % 4) * 100 / 3 + '% ' + Math.floor(portrait / 4) * 100 + '%',
               filter: memory ? 'sepia(.45)' : undefined,
             }} />
         )}
         <span className={paper ? 'block' : 'block flex-1 p-4 sm:p-6'}>
-          <span className={'mb-3 block text-plate uppercase ' + (paper ? 'border-b border-black/30 pb-2' : 'text-signal')}>
-            {paper ? t(paper) : portrait === undefined ? t('Bishan|碧山') : t(cast[portrait])}
-            {memory && t('  /  Three nights ago|  /  三晚前')}
+          <span className={'mb-3 block text-plate uppercase ' + (paper ? 'border-b border-concrete-400 pb-2' : 'border-b border-concrete-600 pb-2 text-signal')}>
+            {paper ? t(paper) : portrait === undefined ? t('ui.prologue.bishan') : t(cast[portrait])}
+            {memory && t('ui.prologue.memory')}
           </span>
           <span className={'relative block whitespace-pre-line text-read ' + (paper ? 'italic' : '')}>
             <span className="invisible" aria-hidden>{copy}</span>
             <span className="absolute inset-0" aria-label={copy}>{complete ? copy : copy.slice(0, length)}</span>
           </span>
-          <span className="mt-4 block text-right text-label opacity-75">
-            {complete ? t('Continue ▾|继续 ▾') : t('Reveal text|显示全文')}
+          <span className={'mt-4 block text-right text-label ' + (paper ? 'text-concrete-600' : 'text-concrete-200')}>
+            {complete ? t('ui.prologue.next') : t('ui.prologue.reveal')}
           </span>
         </span>
       </button>
       <div className="mt-2 flex flex-wrap justify-end gap-2">
-        <button className="rounded bg-black/80 px-3 py-2 text-body" onClick={toggleAuto} aria-pressed={auto}>
-          {auto ? t('Pause auto|暂停自动播放') : t('Auto|自动播放')}
+        <button className={control} onClick={toggleAuto} aria-pressed={auto}>
+          {auto ? t('ui.prologue.pause') : t('ui.prologue.auto')}
         </button>
-        {!reduce && <button className="rounded bg-black/80 px-3 py-2 text-body" onClick={cycleSpeed}>
-          {speed === 24 ? t('Text · 1×|文字 · 1×') : speed ? t('Text · 2×|文字 · 2×') : t('Text · Instant|文字 · 即时')}
+        {!reduce && <button className={control} onClick={cycleSpeed}>
+          {speed === 24 ? t('ui.prologue.normal') : speed ? t('ui.prologue.fast') : t('ui.prologue.instant')}
         </button>}
-        <button className="rounded bg-black/80 px-3 py-2 text-body text-white/80" onClick={skip}>
-          {t('Skip to next action ›|跳到下一步 ›')}
+        <button className={control} onClick={skip}>
+          {t('ui.prologue.skip')}
         </button>
       </div>
     </div>

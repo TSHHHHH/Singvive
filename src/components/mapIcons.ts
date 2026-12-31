@@ -24,6 +24,44 @@ export interface MapIcon {
   anchor: [number, number];
 }
 
+const activityIcons = new WeakMap<MapIcon, Map<string, MapIcon>>();
+
+// Distribute emitters around the marker rim.
+// Each cached icon has staggered CSS animations, with no per-frame marker updates.
+function fireParticles([width, height]: MapIcon['size'], level: number): string {
+  const count = level === 1 ? 5 : level === 2 ? 14 : 21;
+  const particles = Array.from({ length: count }, (_, i) => {
+    const angle = (i / count - .5) * Math.PI * 1.68;
+    const x = width / 2 + Math.sin(angle) * (width / 2 + 1);
+    const y = height / 2 - Math.cos(angle) * (height / 2 + 1);
+    const ember = i % 4 === 1;
+    const size = ember ? 2 : 7 + level * 2 + (i * 7) % 5;
+    const rise = (ember ? 24 : 4) + level * 5 + (i * 11) % 10;
+    const style = [
+      `left:${x.toFixed(1)}px`, `top:${y.toFixed(1)}px`, `--size:${size}px`,
+      `--rise:-${rise}px`, `--drift:${(i * 7) % 13 - 6}px`,
+      `animation-duration:${(ember ? 900 : 510) + (i * 137) % 390}ms`,
+      `animation-delay:-${(i * 317) % 991}ms`,
+    ].join(';');
+    return `<i class="${ember ? 'site-ember' : 'site-plume'}" style="${style}"></i>`;
+  });
+  return `<span class="site-fire" aria-hidden="true">${particles.join('')}</span>`;
+}
+
+export function activityIcon(base: MapIcon, level: number, incident: boolean): MapIcon {
+  if (!level && !incident) return base;
+  const variants = activityIcons.get(base) ?? new Map<string, MapIcon>();
+  const key = level + (incident ? '!' : '');
+  const cached = variants.get(key);
+  if (cached) return cached;
+  const fire = level ? fireParticles(base.size, level) : '';
+  const flag = incident ? '<span class="site-incident text-label">!</span>' : '';
+  const icon = { ...base, html: `<div class="site-signal" data-heat="${level}">${base.html}${fire}${flag}</div>` };
+  variants.set(key, icon);
+  activityIcons.set(base, variants);
+  return icon;
+}
+
 export const trackedLeadIcon: MapIcon = {
   html: `<span class="flex h-7 w-7 items-center justify-center rounded-full border-2 border-signal bg-concrete-900 shadow-signage">${iconMarkup('action.target', { size: 18, color: '#e6ed88' })}</span>`,
   size: [28, 28],
@@ -116,7 +154,7 @@ export const rumourIcon = (): MapIcon => RUMOUR_ICON;
 
 /** Anonymous "?" blip — something is there, but you must go find out what.
  *  Rests as a small soft dot so a district full of unknowns stays calm; the
- *  "?" badge grows back on hover, when picked, or as the here capsule
+ *  "?" badge grows back on hover, when picked, or at the current site
  *  (`.blip-unknown` in index.css). The marker box keeps the full 24px, so
  *  the dot's tap and hover target never shrinks. The glow, hint ring and "?"
  *  are separate layers so the grow/shrink animates opacity and transform only. */
@@ -133,32 +171,29 @@ const UNKNOWN_ICON: MapIcon = {
 export const unknownIcon = (): MapIcon => UNKNOWN_ICON;
 
 const playerLocationCache = new WeakMap<MapIcon, MapIcon>();
-const compactPlayerLocationCache = new WeakMap<MapIcon, MapIcon>();
 
-/** One clickable capsule at a site, anchored on its location badge. */
-export function playerLocationIcon(location: MapIcon, compact = false): MapIcon {
-  const cache = compact ? compactPlayerLocationCache : playerLocationCache;
-  const cached = cache.get(location);
+/** Preserve the site's footprint and geographic anchor at every zoom. */
+export function playerLocationIcon(location: MapIcon): MapIcon {
+  const cached = playerLocationCache.get(location);
   if (cached) return cached;
-  const scale = compact ? 0.7 : 1;
-  const inset = compact ? 6 : 8;
-  const siteTop = compact ? 24 : 32;
-  const width = location.size[0] * scale + inset * 2;
-  const height = location.size[1] * scale + siteTop + inset;
   const icon: MapIcon = {
-    html: `<div class="player-location${compact ? ' player-location--compact' : ''}" style="width:${width}px;height:${height}px;">
-      <div class="player-location__human">${iconMarkup('combat.player', { size: compact ? 14 : 18, color: '#fff5e0' })}</div>
-      <div class="player-location__site" style="left:${inset - 2}px;top:${siteTop - 2}px;transform:scale(${scale});">${location.html}</div>
+    ...location,
+    html: `<div class="player-location">
+      ${location.html}
+      <span class="player-location__human" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="12" cy="6.4" r="4.7"/>
+          <path d="M2.9 21v-2.4C2.9 14.2 7.3 12 12 12s9.1 2.2 9.1 6.6V21Z"/>
+        </svg>
+      </span>
     </div>`,
-    size: [width, height],
-    anchor: [inset + location.anchor[0] * scale, siteTop + location.anchor[1] * scale],
   };
-  cache.set(location, icon);
+  playerLocationCache.set(location, icon);
   return icon;
 }
 
 /** Standalone human marker for spawn, open ground, and travel. At a site the
- *  POI owns the combined capsule, while this marker keeps driving the camera. */
+ *  POI owns the player badge, while this marker keeps driving the camera. */
 const PLAYER_ICON: MapIcon = {
   className: 'player-pin',
   html: `<div class="player-pin__avatar">${iconMarkup('combat.player', { size: 18, color: '#fff5e0' })}</div>`,

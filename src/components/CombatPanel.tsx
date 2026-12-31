@@ -29,6 +29,9 @@ import { enemyName, useT } from '../i18n';
 import { GuideInfoButton } from './GuideInfoButton';
 import type { GuideTopic } from '../content/guideContent';
 import { CombatFx } from './CombatFx';
+import { CombatSilhouette } from './BodyDoll';
+import { INTERVENTION_COST, openingAction, openingThreat, WINDUP_START } from '../game/combatOpening';
+import './combatOpening.css';
 import { CombatSummary } from './CombatSummary';
 import { useIsPhoneLayout } from './useIsPhoneLayout';
 import { useReducedMotion } from '../hooks/useReducedMotion';
@@ -68,6 +71,8 @@ export function CombatPanel({
 }) {
   const { locale, t } = useT();
   const combat = useGame((s) => s.combat);
+  const category = useGame((s) => s.combat?.locationId ? s.locations[s.combat.locationId]?.category : undefined);
+  const interrupt = useGame((s) => s.combatInterrupt);
   const meters = useGame((s) => s.meters);
   const bodyParts = useGame((s) => s.bodyParts);
   const equipment = useGame((s) => s.equipment);
@@ -186,6 +191,10 @@ export function CombatPanel({
     load.attackMod,
   );
   const stance = STANCES[combat.selectedStance];
+  const threat = openingThreat(combat);
+  const action = openingAction(combat, category);
+  const interrupted = combat.opening === 'interrupted' && !combat.over && combat.enemyGauge < WINDUP_START;
+  const guarded = stance.id === 'guarded';
   const terrain = combat.terrain;
   const pSpeed = playerSpeed(
     character.attributes,
@@ -199,6 +208,7 @@ export function CombatPanel({
 
   const groups = groupLog(combat.log);
   const impact = combat.impact;
+  const lastHit = combat.tally?.lastHit;
   const playerPunch =
     impact && impact.side === 'player' && HP_PUNCH_KINDS.has(impact.kind) ? impact.id : 0;
   const enemyPunch =
@@ -210,10 +220,20 @@ export function CombatPanel({
   // floating damage numbers rise into the empty log instead of off the window.
   const terrainRow = (bottom: boolean) => (
     <div
-      className={`flex shrink-0 items-center justify-end gap-2 text-body text-white/30 ${
+      className={`flex shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-0.5 text-body text-white/30 ${
         bottom ? '' : 'border-b border-white/10 pb-1'
       }`}
     >
+      <span role="status" className="mr-auto text-label text-red-300">
+        {lastHit && (
+          <span key={combat.tally?.enemyHits}>
+            {t('ui.combat.lastHit', {
+              part: t(`ui.body.parts.${lastHit.zone}`),
+              damage: Math.round(lastHit.damage),
+            })}
+          </span>
+        )}
+      </span>
       {meters.infection > 0 && (
         <span className="text-astral">☣ {Math.round(meters.infection)}</span>
       )}
@@ -259,7 +279,7 @@ export function CombatPanel({
         <Portrait
           key={`p-${impact?.side === 'player' ? impact.id : 'idle'}`}
           name={character.name}
-          icon="combat.player"
+          hitZone={lastHit?.zone}
           flash={combat.acting === 'player'}
           impact={impact?.side === 'player' ? impact : null}
         />
@@ -267,6 +287,8 @@ export function CombatPanel({
           key={`e-${impact?.side === 'enemy' ? impact.id : 'idle'}`}
           name={enemyName(z.templateId, z.name, locale)}
           icon={combatantIcon(z)}
+          windup={!!threat}
+          recoil={interrupted && screenFx && !reducedMotion}
           flash={combat.acting === 'enemy'}
           impact={impact?.side === 'enemy' ? impact : null}
         />
@@ -359,6 +381,37 @@ export function CombatPanel({
 
       {!isPhone && fighterHeader(true)}
 
+      {threat && (
+        <div className="relative flex shrink-0 flex-wrap items-center gap-1.5 overflow-hidden rounded border border-amber-400/40 bg-amber-400/5 px-2 py-1.5">
+          <div role="status" className="min-w-0 flex-1 basis-36">
+            <div className="text-label text-amber-300">⚠ {t(`ui.combat.opening.${threat}`)}</div>
+            <div className={`text-body ${guarded ? 'text-signal' : 'text-white/80'}`}>
+              {t(guarded ? 'ui.combat.opening.auto' : 'ui.combat.opening.switch')}
+            </div>
+          </div>
+          {action && (
+            <button
+              type="button"
+              onClick={interrupt}
+              disabled={meters.energy < INTERVENTION_COST}
+              className="min-h-11 flex-auto rounded border border-amber-300/60 bg-amber-300/10 px-2 py-1 text-label text-amber-200 hover:bg-amber-300/20 disabled:opacity-50"
+            >
+              {t(`ui.combat.opening.${action}`)}
+              <span className="block text-body text-white/80">
+                {t('ui.combat.opening.delay', { cost: INTERVENTION_COST })}
+              </span>
+            </button>
+          )}
+          <div className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-amber-400"
+            style={{ transform: `scaleX(${(combat.enemyGauge - WINDUP_START) / (GAUGE_FULL - WINDUP_START)})` }} />
+        </div>
+      )}
+      {interrupted && (
+        <div role="status" className={`shrink-0 rounded border border-signal/40 bg-signal/10 py-1 text-center text-label text-signal ${screenFx && !reducedMotion ? 'combat-interrupt' : ''}`}>
+          {t('ui.combat.opening.stopped')}
+        </div>
+      )}
+
       {/* ---- the race track ---- */}
       {!combat.awaitingStance && !combat.over && (
         <SpeedTrack
@@ -417,6 +470,7 @@ export function CombatPanel({
 
       {combat.over ? (
         <button
+          data-guide="continueFight"
           onClick={combatContinue}
           className="relative shrink-0 rounded bg-signal/90 py-1.5 text-read font-bold text-black hover:bg-signal"
         >
@@ -599,26 +653,32 @@ function portraitHitClass(impact: CombatImpact | null | undefined): string {
 function Portrait({
   name,
   icon,
+  hitZone,
   flash,
   impact,
+  windup,
+  recoil,
 }: {
   name: string;
-  icon: IconName;
+  icon?: IconName;
+  hitZone?: import('../game/types').BodyPartId;
   flash?: boolean;
   impact?: CombatImpact | null;
+  windup?: boolean;
+  recoil?: boolean;
 }) {
   const hitClass = portraitHitClass(impact);
   return (
     <div
       className={`flex w-14 min-h-14 flex-col items-stretch self-stretch rounded-sm bg-black/40 text-white/70 ring-1 transition ${
-        flash ? 'ring-white/50' : 'ring-white/10'
+        windup ? 'ring-amber-400/80' : flash ? 'ring-white/50' : 'ring-white/10'
       } ${hitClass}`}
     >
       <span className="truncate px-0.5 pt-0.5 text-center text-micro text-white/70" {...tip(name)}>
         {name}
       </span>
-      <div className="flex min-h-0 flex-1 items-center justify-center">
-        <Icon name={icon} size={36} className="shrink-0" />
+      <div className={`flex min-h-0 flex-1 items-center justify-center ${windup ? 'bg-amber-400/10 text-amber-300' : ''} ${recoil ? 'combat-recoil' : ''}`}>
+        {icon ? <Icon name={icon} size={36} className="shrink-0" /> : <CombatSilhouette zone={hitZone} />}
       </div>
     </div>
   );

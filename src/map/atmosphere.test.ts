@@ -54,6 +54,16 @@ describe('atmosphereFor', () => {
     }
   });
 
+  it('keeps clear weather identical to effects off through the day', () => {
+    for (const time of ['day', 'dusk', 'night'] as const) {
+      for (const hour of [undefined, 6.5, 12, 18.5, 23]) {
+        for (const strength of [0.6, 1]) {
+          expect(atmosphereFor('clear', time, strength, hour)).toEqual(atmosphereFor('clear', time, 0, hour));
+        }
+      }
+    }
+  });
+
   it('scales the weather with strength', () => {
     const full = atmosphereFor('haze', 'day', 1);
     const subtle = atmosphereFor('haze', 'day', 0.6);

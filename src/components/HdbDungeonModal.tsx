@@ -167,6 +167,7 @@ function HdbStatusDock({
   senses: { key: AttributeKey; value: number; gives: string }[];
 }) {
   const { t } = useT();
+  const guided = useGame(s => !!s.prologue?.downstairs && !s.prologue.learned.leaveBlock);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   return (
@@ -187,12 +188,12 @@ function HdbStatusDock({
           )}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          <PlaceMapToggle
+          {!guided && <PlaceMapToggle
             placeKey={placeKey}
             placeLabel={t('ui.place.blockTab')}
             placeName={name}
             placeIcon="hdb.enterBlock"
-          />
+          />}
           <button
             type="button"
             aria-expanded={detailsOpen}
@@ -213,6 +214,7 @@ function HdbStatusDock({
           </button>
           <button
             type="button"
+            data-guide="leaveBlock"
             onClick={onLeave}
             disabled={!canLeave}
             {...tip(leaveTitle)}

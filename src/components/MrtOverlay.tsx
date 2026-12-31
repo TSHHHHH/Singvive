@@ -103,14 +103,13 @@ function hopGeometry(shapes: [number, number][][], a: MrtStation, b: MrtStation)
       bestScore = score;
       const lo = Math.min(ia, ib);
       const hi = Math.max(ia, ib);
-      bestPath = path.slice(lo, hi + 1);
+      // Track vertices can overshoot the platform or stop short of its pin.
+      // Preserve the interior bends and anchor both ends to the station centres.
+      bestPath = path.slice(lo + 1, hi);
+      if (ia > ib) bestPath.reverse();
     }
   }
-  if (bestPath && bestPath.length >= 2) return bestPath;
-  return [
-    [a.lat, a.lng],
-    [b.lat, b.lng],
-  ];
+  return [[a.lat, a.lng], ...(bestPath ?? []), [b.lat, b.lng]];
 }
 
 export function MrtOverlay({

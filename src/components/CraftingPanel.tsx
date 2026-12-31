@@ -10,6 +10,7 @@ import { useCoarsePointer } from './tips/useCoarsePointer';
 import { sumTraitMod } from '../game/character';
 import { skillMods } from '../game/skills';
 import type { EquipSlot, ItemDef, ItemInstance, ItemPrep } from '../game/types';
+import { tileColor } from '../game/itemTileColor';
 import { itemIcon } from './Inventory/itemIcon';
 import { itemStatLines } from './Inventory/itemStatLines';
 import { Icon } from '../icons/Icon';
@@ -272,6 +273,7 @@ function RecipeStrip({ view, expanded, onToggle, onHover, onCraft, onPickVariant
   const { entry, row } = view;
   const { recipe, ingredients, check } = row;
   const out = itemDef(recipe.outputDefId);
+  const outputColor = tileColor(out);
   const multi = entry.variants.length > 1;
   const name = entry.family ? t(`ui.craft.family.${entry.family}`) : itemName(out.id, locale);
   const variantName = multi ? (entry.family ? itemName(out.id, locale) : recipeName(recipe.id, locale)) : null;
@@ -286,12 +288,13 @@ function RecipeStrip({ view, expanded, onToggle, onHover, onCraft, onPickVariant
   const shownInputs = ingredients.length > slots ? slots - 1 : slots;
   return <li className={`relative min-w-0 ${expanded ? 'bg-white/[0.04]' : ''}`}>
     <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-0.5 ${ready ? 'bg-astral/80' : anyReady ? 'bg-astral/35' : 'bg-transparent'}`} />
-    <button type="button" aria-expanded={expanded} aria-controls={detailsId}
+    <button type="button" data-recipe={recipe.id} aria-expanded={expanded} aria-controls={detailsId}
       aria-label={t('ui.craft.inspect', { name: variantName ? `${name} · ${variantName}` : name })} onClick={onToggle}
       onPointerMove={onHover ? (e) => { if (e.pointerType === 'mouse') onHover(e); } : undefined}
       onPointerLeave={onHover ? () => onHover(null) : undefined}
       className={`flex min-h-10 w-full items-center gap-2 py-1 pl-2.5 pr-2 text-left hover:bg-white/[0.05] [@media(pointer:coarse)]:min-h-11 ${focusClass}`}>
-      <span className={`flex h-8 w-8 shrink-0 items-center justify-center border ${ready ? 'border-astral/30 bg-astral/[0.06]' : 'border-white/10 bg-black/25'}`}>
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center"
+        style={{ background: `${outputColor}66`, boxShadow: `inset 0 0 0 1px ${outputColor}` }}>
         <Icon name={itemIcon(out)} size={22} className={ready ? undefined : 'opacity-80'} />
       </span>
       <span className="flex min-w-[5.5rem] flex-1 flex-col leading-tight">
@@ -399,7 +402,7 @@ function RecipeDetails({ row, onCraft, busy }: { row: CraftRecipeRow; onCraft: (
     {preview.contaminationRisk !== undefined && <p className="text-hiss">{t('ui.craft.unsafeWater', { n: preview.contaminationRisk })}</p>}
     {row.check.block && <p className="text-hiss">{craftBlockText(row.check.block, t, locale)}</p>}
     {busy && <p className="text-hiss">{t('ui.craft.busy')}</p>}
-    <button type="button" disabled={!row.check.ok || busy} onClick={onCraft}
+    <button type="button" data-craft={recipe.id} disabled={!row.check.ok || busy} onClick={onCraft}
       className={`min-h-11 w-full rounded border border-signal/50 bg-signal px-3 text-read font-semibold text-concrete-950 hover:bg-white disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/5 disabled:text-white/40 ${focusClass}`}>
       {t(row.check.ok ? 'ui.craft.craftAction' : 'ui.craft.unavailable')} · {t('ui.craft.hoursShort', { h: recipe.hours })}
     </button>

@@ -52,7 +52,7 @@ export function HowToPlayModal({ onClose }: { onClose: () => void }) {
         onSelect={(id) => setActive(id as GuideTopic)}
         ariaLabel={t('ui.guide.topicsAria')}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div key={active} className="min-h-0 flex-1 overflow-y-auto p-4">
         <GuideSectionView section={section} showTitle={false} />
       </div>
     </ModalShell>

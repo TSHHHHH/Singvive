@@ -1,0 +1,55 @@
+.settlement {
+  container-type: inline-size;
+}
+.settlement-model {
+  background: radial-gradient(ellipse, theme('colors.concrete.800'), transparent 72%);
+}
+.settlement-model canvas {
+  touch-action: none;
+  cursor: grab;
+}
+.settlement-pin {
+  display: none;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 32px;
+  height: 32px;
+  box-shadow: 0 3px 9px #0009;
+}
+.settlement-model canvas ~ .settlement-pin {
+  display: block;
+}
+.settlement-tabs {
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+}
+.settlement-detail {
+  width: min(37%, 22rem);
+  border-left-width: 1px;
+}
+@container (max-width: 740px) {
+  .settlement-body {
+    flex-direction: column;
+  }
+  .settlement-hint {
+    display: none;
+  }
+  .settlement-detail {
+    width: 100%;
+    max-height: 54%;
+    border-top-width: 1px;
+  }
+  .settlement-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .settlement-tabs:has(:nth-child(7)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-height: 520px) {
+  .settlement {
+    overflow-y: auto;
+  }
+  .settlement-body {
+    min-height: 290px;
+  }
+}

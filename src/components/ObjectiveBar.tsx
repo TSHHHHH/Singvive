@@ -89,6 +89,7 @@ export function ObjectiveBar({
   if (compact) {
     return (
       <button
+        data-guide="objective"
         onClick={onOpen}
         className="flex w-full items-center justify-between gap-2 rounded border border-signal/35 bg-signal/[0.07] px-2.5 py-1.5 text-left transition hover:bg-signal/[0.12]"
       >
@@ -99,6 +100,7 @@ export function ObjectiveBar({
   }
   return (
     <button
+      data-guide="objective"
       onClick={onOpen}
       className="w-full rounded-lg border border-signal/35 bg-signal/[0.07] p-2.5 text-left transition hover:bg-signal/[0.12]"
     >

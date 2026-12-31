@@ -7,7 +7,8 @@ import { Atmosphere3d } from './Atmosphere3d';
 import { useDesktopShadowSize, useShadowCapableLayout } from '../hooks/useDesktopShadows';
 import type { WeatherDom } from './useAtmosphere';
 import { TimeOfDayFx } from './TimeOfDayFx';
-import { poiIcon, identifiedIcon, playerIcon, playerLocationIcon, unknownIcon, evacIcon, dangerColor, trackedLeadIcon, rumourIcon, trekTargetIcon, knownFactionColor } from './mapIcons';
+import { heatAt, HEAT_MULT } from '../game/activity';
+import { activityIcon, poiIcon, identifiedIcon, playerIcon, playerLocationIcon, unknownIcon, evacIcon, dangerColor, trackedLeadIcon, rumourIcon, trekTargetIcon, knownFactionColor } from './mapIcons';
 import { POI_CONFIG } from '../game/poi';
 import { haversine } from '../game/overpass';
 import { visibilityOf } from '../game/fog';
@@ -19,14 +20,10 @@ import type { TravelAnim } from '../game/store';
 import { useGame } from '../game/store';
 import { useSetting, useSettings } from '../game/settings';
 import { useReducedMotion } from '../hooks/useReducedMotion';
-import type { NoisePulse } from '../game/noise';
 import { HAZARD_CONFIG, type HazardZone } from '../game/wilds';
 import { hazardBlobDrawList } from '../game/hazardBlob';
 import { hazardSiteById } from '../game/hazardSites';
 import { bakedOutlineByOsmId } from '../game/bakedPois';
-import { NoiseWaves } from './NoiseWaves';
-import { DisturbanceZones } from './DisturbanceZones';
-import type { Disturbance } from '../game/disturbance';
 import { MrtOverlay, MrtLineLegend, MRT_STATION_LAYER } from './MrtOverlay';
 import { useMrtNetwork } from './useMrtNetwork';
 import { VegetationOverlay } from './UnplayableOverlay';
@@ -100,8 +97,6 @@ const POI_DETAIL_ZOOM = 14;
  */
 const POI_HIDE_ZOOM = 13;
 const POI_HIDE_FADE = 0.5;
-/** The full player capsule is useful close up; overview maps need less occlusion. */
-const PLAYER_CAPSULE_ZOOM = 17;
 
 /** Style layers whose clicks belong to a feature, not to the ground under it. */
 const POI_FILL_LAYER = 'poi-fill';
@@ -659,6 +654,7 @@ function SightLayers({
   view3d,
   onEngine,
   poiLayer,
+  showRange,
   planning,
 }: {
   home: { lat: number; lng: number };
@@ -675,6 +671,7 @@ function SightLayers({
   poiLayer: Omit<PoiLayerProps, 'home' | 'blipRange' | 'seen'>;
   /** A trip is being planned (route preview up, not walking): the ring steps forward. */
   planning: boolean;
+  showRange: boolean;
 }) {
   const sight = useSightCenter(home, travelAnim);
   return (
@@ -683,7 +680,7 @@ function SightLayers({
       {view3d && <Buildings3d home={sight} radius={seen} onEngine={onEngine} />}
       {/* Never hit-tested: the fills cover everywhere you can walk, so a
           clickable ring would swallow every ground pick inside your range. */}
-      <RangeRing home={home} travelAnim={travelAnim} range={reach} planning={planning} />
+      {showRange && <RangeRing home={home} travelAnim={travelAnim} range={reach} planning={planning} />}
       <SensedPoiLayer {...poiLayer} home={sight} sensed={sensed} seen={seen} />
     </>
   );
@@ -756,7 +753,7 @@ function PlayerMarker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map]);
 
-  // Keep glide/camera/veil ownership here; the site renders the joined capsule.
+  // Keep glide/camera/veil ownership here; the site renders the player badge.
   useEffect(() => {
     const el = markerRef.current?.getElement();
     if (el) el.style.visibility = atSite ? 'hidden' : '';
@@ -1009,11 +1006,6 @@ interface Props {
   travelAnim: TravelAnim | null;
   /** id of the extraction zone — shown as an always-visible beacon */
   evacZoneId: string | null;
-  /** expanding rings of noise the player has made */
-  noisePulses: NoisePulse[];
-  /** one-shot danger zones left by loud things, with the game hour to age them */
-  disturbances?: Disturbance[];
-  gameHourNow?: number;
   /** diegetic frame feedback — no numbers, just the edges of vision */
   /** Bleeding is deliberately absent — it reads on the body doll, not here. */
   vitals: { exhausted: boolean; infected: boolean };
@@ -1052,6 +1044,8 @@ interface Props {
   chromeRight?: number;
   /** The 3D / rail toggles on the map itself. Desktop moves them to the rail. */
   showModeToggles?: boolean;
+  allowTravel?: boolean;
+  allowRail?: boolean;
   onSelect: (poi: Poi) => void;
   onPickGround: (lat: number, lng: number) => void;
 }
@@ -1555,7 +1549,6 @@ interface PoiLayerProps {
  *  so that's the resolution anything comparing on it needs. */
 function ringDanger(poi: Poi, here: boolean): number {
   const base = here ? poi.currentDanger : poi.lastSeen?.currentDanger ?? poi.currentDanger;
-  // Noise isn't folded in here: disturbances draw their own rings over the map.
   return base;
 }
 
@@ -1695,11 +1688,14 @@ const PoiLayer = memo(
   function PoiLayer({ pois, home, seen, blipRange, selectedId, hereId, playerAtSite, onSelect, engine, worked, evacZoneId }: PoiLayerProps) {
     const map = useMapGL();
     const recognition = useGame(s => s.nearbyRecognition);
+    const activity = useGame(s => s.activity);
+    const now = useGame(s => (s.day - 1) * 24 + s.hour);
+    const { t } = useT();
+    const signals = useMemo(() => new Set([...activity.events, ...activity.heat].map(x => x.locationId)), [activity]);
     const hinted = useRecognitionHint();
     const reduced = useReducedMotion();
     const box = usePaddedBounds();
     const [detail, setDetail] = useState(() => map.getZoom() >= POI_DETAIL_ZOOM);
-    const [fullCapsule, setFullCapsule] = useState(() => map.getZoom() >= PLAYER_CAPSULE_ZOOM);
     const [far, setFar] = useState(() => map.getZoom() < POI_HIDE_ZOOM);
     // Only crossing a detail boundary re-renders React during a zoom. The
     // circle layer's zoom range follows the camera directly between those crossings.
@@ -1708,8 +1704,6 @@ const PoiLayer = memo(
       if (next !== detail) setDetail(next);
       const out = map.getZoom() < POI_HIDE_ZOOM;
       if (out !== far) setFar(out);
-      const full = map.getZoom() >= PLAYER_CAPSULE_ZOOM;
-      if (full !== fullCapsule) setFullCapsule(full);
     });
 
     const looks = useMemo(() => {
@@ -1741,8 +1735,8 @@ const PoiLayer = memo(
     }, [pois, box, home.lat, home.lng, blipRange, selectedId, hereId, worked, evacZoneId]);
 
     const badges = useMemo(() => looks
-      .filter((l) => detail || l.poi.id === selectedId || l.poi.id === hereId || (!far && recognition.includes(l.poi.id)) || beaconKindOf(l.poi, evacZoneId) !== null)
-      .map((look) => ({ id: look.poi.id, look })), [looks, detail, far, selectedId, hereId, evacZoneId, recognition]);
+      .filter((l) => detail || signals.has(l.poi.id) || l.poi.id === selectedId || l.poi.id === hereId || (!far && recognition.includes(l.poi.id)) || beaconKindOf(l.poi, evacZoneId) !== null)
+      .map((look) => ({ id: look.poi.id, look })), [looks, signals, detail, far, selectedId, hereId, evacZoneId, recognition]);
     const fadingBadges = useMarkerPresence(badges, reduced ? 0 : REVEAL_MS, MAX_POIS_ON_SCREEN);
 
     useEffect(
@@ -1887,12 +1881,19 @@ const PoiLayer = memo(
         <StreetScenery home={home} radius={seen} looks={looks} view3d={!!engine} />
         {fadingBadges.map(({ item: { look: l }, removeAt }) => {
           const playerHere = playerAtSite && l.poi.id === hereId;
+          const level = heatAt(activity, l.poi.id, now);
+          const incident = activity.events.find(e => e.locationId === l.poi.id);
+          const icon = playerHere ? playerLocationIcon(l.icon) : l.icon;
+          const hint = [playerHere && t('ui.objective.youAreHere'), incident && t(`ui.heat.${incident.kind}`),
+            level > 0 && t('ui.heat.risk', { n: HEAT_MULT[level] })].filter(Boolean).join(' · ');
           return (
             <MapMarker
               key={l.poi.id}
+              siteId={l.poi.id}
               lat={l.poi.lat}
               lng={l.poi.lng}
-              icon={playerHere ? playerLocationIcon(l.icon, !fullCapsule) : l.icon}
+              icon={activityIcon(icon, level, !!incident)}
+              title={hint || undefined}
               opacity={l.opacity}
               visible={removeAt === null}
               fadeMs={reduced ? 0 : REVEAL_MS}
@@ -1900,7 +1901,7 @@ const PoiLayer = memo(
               ring={l.poi.id === selectedId}
               recognized={recognition.includes(l.poi.id)}
               hinted={hinted.has(l.poi.id)}
-              // Nearby sites stay visible and tappable even inside the capsule's footprint.
+              // Nearby sites stay visible and tappable where markers overlap.
               zIndex={playerHere ? 0 : l.poi.id === selectedId ? 10 : 1}
               beacon={!playerHere && engine ? beaconKindOf(l.poi, evacZoneId) : null}
               onClick={() => onSelect(l.poi)}
@@ -1972,9 +1973,6 @@ function GameMapInner({
   exploredArea,
   travelAnim,
   evacZoneId,
-  noisePulses,
-  disturbances,
-  gameHourNow = 0,
   vitals,
   hazards,
   pathHazardIds = [],
@@ -1992,6 +1990,8 @@ function GameMapInner({
   placeFocus = null,
   chromeRight = 0,
   showModeToggles = true,
+  allowTravel = true,
+  allowRail = true,
   onSelect,
   onPickGround,
 }: Props) {
@@ -2064,7 +2064,7 @@ function GameMapInner({
   const toggle3d = () => setSetting('mapView3d', view3d ? 'off' : 'on');
 
   return (
-    <div className="relative h-full w-full" data-guide-map="">
+    <div className="relative h-full w-full" data-guide-map="" inert={!allowTravel}>
       <MapView
         center={home}
         zoom={initial.zoom}
@@ -2080,7 +2080,7 @@ function GameMapInner({
         <ZoomMemory />
         <CameraChrome target={focusTarget} inset={!placeCam} top={padTop} left={padLeft} right={padRight} bottom={padBottom} />
         <Camera3d on={view3d} />
-        {!placeCam && <KeyboardCamera home={home} />}
+        {allowTravel && !placeCam && <KeyboardCamera home={home} />}
         {view3d && <Atmosphere3d kind={weather} time={time} dom={weatherDom} />}
         {/* Night roads: cool white with a soft glow (one paint change per hour band). */}
         <BasemapTime time={time} />
@@ -2100,6 +2100,7 @@ function GameMapInner({
           travelAnim={travelAnim}
           exploredArea={exploredArea}
           reach={reach}
+          showRange={allowTravel}
           seen={seen}
           sensed={sensed}
           view3d={view3d}
@@ -2109,7 +2110,7 @@ function GameMapInner({
         />
 
         {/* Drawn under the pins — ground, not a destination. */}
-        <HazardRings hazards={hazards} pathIds={pathIdSet} />
+        {allowTravel && <HazardRings hazards={hazards} pathIds={pathIdSet} />}
 
         <TravelPath path={travelPath} travelAnim={travelAnim} blocked={!!travelPathBlocked} threeD={!!engine} />
 
@@ -2135,10 +2136,6 @@ function GameMapInner({
           />
         )}
 
-        {disturbances && disturbances.length > 0 && (
-          <DisturbanceZones zones={disturbances} now={gameHourNow} />
-        )}
-        <NoiseWaves pulses={noisePulses} />
         <PlayerMarker
           home={home}
           atSite={playerAtSite}
@@ -2147,7 +2144,7 @@ function GameMapInner({
           veilAlpha={veilAlpha}
           yieldCamera={placeCam}
         />
-        {showMrt && net && <MrtOverlay net={net} />}
+        {allowRail && showMrt && net && <MrtOverlay net={net} />}
         <GuideMapAdapter />
       </MapView>
 
@@ -2184,7 +2181,7 @@ function GameMapInner({
       </div>
       )}
 
-      {showMrt && net && (
+      {allowRail && showMrt && net && (
         <div
           className={`absolute right-2 z-[500] ${showModeToggles ? 'top-11' : 'top-2'}`}
           style={chromeRight ? { right: chromeRight } : undefined}
@@ -2205,21 +2202,18 @@ function GameMapInner({
 }
 
 /**
- * `pois` and `noisePulses` are fresh arrays on every store write that touches a
+ * `pois` is a fresh array on every store write that touches a
  * location, so a plain shallow compare would let a fight repaint the map on
  * every swing. Compare them on content instead; everything else is stable by
  * construction in the caller.
  */
 function propsEqual(a: Props, b: Props): boolean {
   for (const k of Object.keys(a) as (keyof Props)[]) {
-    if (k === 'pois' || k === 'noisePulses' || k === 'pathHazardIds') continue;
+    if (k === 'pois' || k === 'pathHazardIds') continue;
     if (a[k] !== b[k]) return false;
   }
   if (a.pois.length !== b.pois.length) return false;
   if (!a.pois.every((p, i) => poiLooksSame(p, b.pois[i]))) return false;
-  // Pulses are append-and-prune: same count and same newest id means same set.
-  if (a.noisePulses.length !== b.noisePulses.length) return false;
-  if (!a.noisePulses.every((p, i) => p.id === b.noisePulses[i].id)) return false;
   const aPath = a.pathHazardIds ?? [];
   const bPath = b.pathHazardIds ?? [];
   if (aPath.length !== bPath.length) return false;

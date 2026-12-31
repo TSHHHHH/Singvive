@@ -32,10 +32,10 @@ function write(overrides: Record<string, unknown>): void {
 function explorationState(wantEvent: boolean): ActivityState {
   for (let n = 0; n < 100; n++) {
     const activity = exploreActivity(freshActivity(), {
-      ...position, seed: `persisted-${n}`, distanceM: 300, now: 273,
-      category: 'supermarket', weather: 'clear',
+      site: { ...position, id: 'a', category: 'supermarket', discovered: true }, locations: {},
+      seed: `persisted-${n}`, action: 'arrive', now: 273, night: false, traitMod: 0, weather: 'clear',
     });
-    if (Boolean(activity.event) === wantEvent) return activity;
+    if (Boolean(activity.events[0]) === wantEvent) return activity;
   }
   throw new Error('No matching deterministic exploration outcome');
 }
@@ -43,7 +43,7 @@ function explorationState(wantEvent: boolean): ActivityState {
 describe('activity persistence through v7 loadRun', () => {
   it('keeps expired and completed incident cards when live activity has disappeared', () => {
     const activity = explorationState(true);
-    const event = activity.event!;
+    const event = activity.events[0]!;
     const history = [
       { id: 2, text: 'Resolved', tone: 'info', day: 12, hour: 9,
         activityEvent: { ...event, id: 'earlier', resolved: true, resolution: 'responded', outcome: 'The sound stops.' } },
@@ -51,7 +51,7 @@ describe('activity persistence through v7 loadRun', () => {
     ];
     write({ activity, hour: 16, log: history });
     const loaded = loadRun()!;
-    expect(loaded.activity?.event).toBeNull();
+    expect(loaded.activity?.events).toEqual([]);
     expect(loaded.log).toEqual(history);
     expect(writeSavedRun(loaded)).toBe('ok');
     expect(loadRun()!.log).toEqual(history);
@@ -69,7 +69,7 @@ describe('activity persistence through v7 loadRun', () => {
     expect(run.character.name).toBe('Activity survivor');
   });
 
-  it('round-trips live sources, a pending choice and exploration memory in the same schema slot', () => {
+  it('round-trips live incidents and recent sites in the same schema slot', () => {
     const activity = explorationState(true);
     write({ activity, hordeLevel: 100 });
     const first = loadRun()!;
@@ -78,33 +78,22 @@ describe('activity persistence through v7 loadRun', () => {
     expect(store.has(key)).toBe(true);
     const again = loadRun()!;
     expect(again.activity).toEqual(activity);
-    expect(again.activity?.event?.resolved).toBe(false);
-    expect(again.activity?.eventClock).toEqual(activity.eventClock);
+    expect(again.activity?.events[0]?.resolved).toBe(false);
+    expect(again.activity?.sequence).toEqual(activity.sequence);
   });
 
-  it('round-trips live disturbance zones and drops them once they end', () => {
-    const zone = { id: 'zone-1', kind: 'car_alarm', ...position, radiusM: 450, danger: 2.5,
-      createdAt: 272, expiresAt: 275 };
-    write({ activity: { ...freshActivity(), zones: [zone] } });
-    const first = loadRun()!;
-    expect(first.activity?.zones).toEqual([zone]);
-    expect(writeSavedRun(first)).toBe('ok');
-    expect(loadRun()!.activity?.zones).toEqual([zone]);
-    write({ activity: { ...freshActivity(), zones: [zone] }, hour: 13 });
-    expect(loadRun()!.activity?.zones).toEqual([]);
+  it('keeps local heat across saves and retires old radius effects', () => {
+    const heat = [{ locationId: 'a', until: 275 }];
+    write({ activity: { heat, zones: [{ id: 'old' }] } });
+    expect(loadRun()!.activity).toEqual({ ...freshActivity(), heat });
+    write({ activity: { heat }, hour: 13 });
+    expect(loadRun()!.activity?.heat).toEqual([]);
   });
 
-  it('remembers failed exploration attempts so loading cannot reroll an empty arrival', () => {
+  it('remembers failed attempts', () => {
     const activity = explorationState(false);
     write({ activity });
-    const loaded = loadRun()!;
-    const attemptedAgain = exploreActivity(loaded.activity!, {
-      ...position, seed: 'a-different-draw', distanceM: 0, now: 273,
-      weather: 'clear', category: 'supermarket',
-    });
-    expect(attemptedAgain).toEqual(activity);
-    expect(attemptedAgain.event).toBeNull();
-    expect(attemptedAgain.eventClock.lastAt).toBe(273);
+    expect(loadRun()!.activity).toEqual(activity);
   });
 
   it('repairs malformed activity data without discarding the rest of the run', () => {

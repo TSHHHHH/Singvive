@@ -8,7 +8,7 @@ import { useAtmosphere, type WeatherDom } from './useAtmosphere';
 // Diegetic weather over the map.
 //
 // Performance is the whole design here. There are no particles, no canvas, no
-// per-frame JS: each effect is a few <div>s painted with gradients and animated
+// per-frame JS: each effect uses gradients or tiled textures animated
 // with `transform`/`opacity` only. Those two properties are handled on the
 // compositor, so the layer is rasterised once and the map canvas underneath
 // is never invalidated — the same rule the vignettes in index.css follow.
@@ -32,11 +32,7 @@ import { useAtmosphere, type WeatherDom } from './useAtmosphere';
 const RAIN_SUBTLE = ['wx-rain-far', 'wx-rain-back'];
 const RAIN_FULL = ['wx-rain-far', 'wx-rain-back', 'wx-rain-near'];
 
-/** Which layers each weather kind puts up. `day`-only effects gate on time.
- *
- * Haze and heat full add one animated sheet; rain is three thin depth sheets
- * (two in subtle), together ~1.8x the fill of the old single sheet. Clear is a single
- * static wash. Static tints (wet, overcast, glare) are free. */
+/** Full haze adds a faster foreground bank. */
 function layersFor(kind: WeatherKind, time: TimeOfDay, subtle: boolean): string[] {
   switch (kind) {
     case 'rain':
@@ -44,23 +40,17 @@ function layersFor(kind: WeatherKind, time: TimeOfDay, subtle: boolean): string[
     case 'thunderstorm':
       return subtle ? [...RAIN_SUBTLE, 'wx-flash'] : ['wx-overcast', ...RAIN_FULL, 'wx-flash'];
     case 'haze':
-      return subtle ? ['wx-haze'] : ['wx-haze', 'wx-haze-drift'];
+      return subtle ? ['wx-mist'] : ['wx-mist', 'wx-mist-near'];
     case 'cloudy':
-      return ['wx-overcast'];
+      return subtle ? ['wx-overcast'] : ['wx-overcast', 'wx-cloud-shadow'];
     case 'heat':
-      // The heat is the same at 3am — only the glare is gone.
-      if (time === 'night') return ['wx-heat-haze'];
-      return subtle
-        ? ['wx-heat-haze', 'wx-heat-glare']
-        : ['wx-heat-haze', 'wx-heat-glare', 'wx-heat-shimmer'];
+      return time === 'night' ? ['wx-heat-shimmer'] : ['wx-heat-glare', 'wx-heat-shimmer'];
     case 'clear':
-      // Equatorial glare only reads in daylight; at dusk/night nothing shows.
-      if (time === 'night') return [];
-      return ['wx-sun-wash'];
+      return [];
   }
 }
 
-/** Motion-free equivalents: colour and mood only, nothing patterned. */
+/** Still fog keeps its texture. Drop streaks, shimmer and lightning disappear. */
 function stillLayersFor(kind: WeatherKind, time: TimeOfDay): string[] {
   switch (kind) {
     case 'rain':
@@ -68,23 +58,22 @@ function stillLayersFor(kind: WeatherKind, time: TimeOfDay): string[] {
     case 'thunderstorm':
       return ['wx-wet-still', 'wx-overcast'];
     case 'haze':
-      return ['wx-haze'];
+      return ['wx-mist'];
     case 'cloudy':
       return ['wx-overcast'];
     case 'heat':
-      return time === 'night' ? ['wx-heat-haze'] : ['wx-heat-haze', 'wx-heat-glare'];
+      return time === 'night' ? [] : ['wx-heat-glare'];
     case 'clear':
-      return time === 'night' ? [] : ['wx-sun-wash'];
+      return [];
   }
 }
 
-/** Layers that move. In 3D these are all the overlay keeps; the light does the rest. */
-const MOVING = new Set(['wx-rain-far', 'wx-rain-back', 'wx-rain-near', 'wx-haze-drift', 'wx-heat-shimmer']);
+/** These effects complement the native 3D light and sky. */
+const WORLD_OVERLAYS = new Set([
+  'wx-rain-far', 'wx-rain-back', 'wx-rain-near', 'wx-mist', 'wx-mist-near',
+  'wx-heat-shimmer', 'wx-cloud-shadow',
+]);
 
-/**
- * Full-bleed weather overlay. Renders nothing when the effect list is empty or
- * the player has turned it off, so `clear` night costs literally zero.
- */
 function WeatherFxInner({
   kind,
   time,
@@ -100,12 +89,13 @@ function WeatherFxInner({
   const mode = useSetting('weatherFx');
   const still = useReducedMotion();
   const { atmos, lightning } = useAtmosphere(kind, time, view3d);
-  if (mode === 'off') return null;
+  if (mode === 'off' || kind === 'clear') return null;
+
+  const layers = still ? stillLayersFor(kind, time) : layersFor(kind, time, mode === 'subtle');
 
   if (view3d && dom) {
-    const layers = still ? [] : layersFor(kind, time, mode === 'subtle').filter((c) => MOVING.has(c));
     return (
-      <div className="wx-root pointer-events-none absolute inset-0 z-[460] overflow-hidden">
+      <div data-weather={kind} data-still={still} data-mode={mode} className="wx-root pointer-events-none absolute inset-0 z-[460] overflow-hidden">
         {/* Opacity follows camera pitch (AtmosphereDriver); hidden until it does. */}
         <div ref={dom.depth} className="wx-depth-tilt">
           <div
@@ -117,7 +107,7 @@ function WeatherFxInner({
             }}
           />
         </div>
-        {layers.map((cls) => (
+        {layers.filter((cls) => WORLD_OVERLAYS.has(cls)).map((cls) => (
           <div key={cls} className={cls} />
         ))}
         {lightning && <div ref={dom.bolt} className="wx-bolt" />}
@@ -125,11 +115,10 @@ function WeatherFxInner({
     );
   }
 
-  const layers = still ? stillLayersFor(kind, time) : layersFor(kind, time, mode === 'subtle');
   if (layers.length === 0) return null;
 
   return (
-    <div className="wx-root pointer-events-none absolute inset-0 z-[460] overflow-hidden">
+    <div data-weather={kind} data-still={still} data-mode={mode} className="wx-root pointer-events-none absolute inset-0 z-[460] overflow-hidden">
       {layers.map((cls) => (
         <div key={cls} className={cls} />
       ))}

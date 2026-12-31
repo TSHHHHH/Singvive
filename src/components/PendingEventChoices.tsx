@@ -8,11 +8,6 @@ import { formatClock } from '../game/survival';
 import { useClockFormat } from '../game/settings';
 import { useT } from '../i18n';
 import { choiceNoise, type ChoiceNoise } from '../game/choiceNoise';
-import { disturbanceSpec } from '../game/disturbance';
-import { useMemo } from 'react';
-import { rollWeather, timeOfDay } from '../game/weather';
-import { Rng } from '../game/rng';
-
 /** A small speaker, in the same stroke as the HUD's nearby-noise mark. */
 export function NoiseGlyph({ size = 12, loud = true }: { size?: number; loud?: boolean }) {
   return (
@@ -27,13 +22,6 @@ export function NoiseGlyph({ size = 12, loud = true }: { size?: number; loud?: b
 /** One line under a choice saying what it does to the street. */
 function NoiseTag({ noise }: { noise: ChoiceNoise }) {
   const { t } = useT();
-  const hour = useGame((s) => s.hour);
-  const seed = useGame((s) => s.seed);
-  const day = useGame((s) => s.day);
-  const wet = useMemo(() => {
-    const w = rollWeather(new Rng(seed), day);
-    return w === 'rain' || w === 'thunderstorm';
-  }, [seed, day]);
   if (noise.tag === 'quiet') {
     return (
       <span className="mt-0.5 flex items-center gap-1 text-micro text-astral">
@@ -41,11 +29,9 @@ function NoiseTag({ noise }: { noise: ChoiceNoise }) {
       </span>
     );
   }
-  const spec = disturbanceSpec(noise.kind, { night: timeOfDay(hour) === 'night', wet });
-  const vars = { m: spec.radiusM, h: Math.round(spec.hours * 10) / 10 };
   return (
     <span className={`mt-0.5 flex items-center gap-1 text-micro ${noise.tag === 'loud' ? 'text-hiss' : 'text-white/45'}`}>
-      <NoiseGlyph />{t(noise.tag === 'loud' ? 'ui.disturbance.tagLoud' : 'ui.disturbance.tagRisk', vars)}
+      <NoiseGlyph />{t(noise.tag === 'loud' ? 'ui.disturbance.tagLoud' : 'ui.disturbance.tagRisk')}
     </span>
   );
 }

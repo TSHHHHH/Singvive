@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { fetchOnlineScores, type OnlineScore } from '../api/scores';
 import { ScoreBoard, ScoreBoardTabs } from '../components/ScoreBoard';
 import { useShallow } from 'zustand/react/shallow';
@@ -13,10 +13,14 @@ import { loadRun } from '../game/storage';
 import { formatClock } from '../game/survival';
 import { useClockFormat } from '../game/settings';
 
-const Prologue = lazy(() => import('../prologue/Prologue'));
-
 export function Menu() {
-  const [story, setStory] = useState(false);
+  const [story, setStory] = useState<'loading' | 'error' | null>(null);
+  const checkpoint = useMemo(() => !!loadRun(true), []);
+  async function playStory(restart = false) {
+    setStory('loading');
+    const started = await useGame.getState().startPrologue(restart).catch(() => false);
+    if (!started) setStory('error');
+  }
   const { goToCharacter, continueRun, hasSavedRun, highScores } = useGame(
     useShallow((s) => ({
       goToCharacter: s.goToCharacter,
@@ -67,11 +71,7 @@ export function Menu() {
     escaped: h.cause === 'Escaped Singapore by evac.',
   }));
 
-  if (story) return (
-    <Suspense fallback={<div className="p-6 text-read">{t('ui.common.loading')}</div>}>
-      <Prologue onExit={() => setStory(false)} />
-    </Suspense>
-  );
+  if (story === 'loading') return <div className="p-6 text-read">{t('ui.common.loading')}</div>;
 
   return (
     <div className="relative flex h-full flex-col overflow-y-auto p-6">
@@ -124,10 +124,14 @@ export function Menu() {
           >
             {t('ui.menu.newSurvivor')}
           </button>
-          <button onClick={() => setStory(true)} className="flex items-center justify-between gap-3 rounded-sm border border-signal/40 bg-black/60 px-5 py-3 text-read text-signal hover:bg-signal/10">
+          <button onClick={() => void playStory()} className="flex items-center justify-between gap-3 rounded-sm border border-signal/40 bg-black/60 px-5 py-3 text-read text-signal hover:bg-signal/10">
             <span>{locale === 'zh-Hans' ? '最后的留言' : 'The Last Message'}</span>
-            <span className="text-label uppercase">{locale === 'zh-Hans' ? '序章教学' : 'Story tutorial'}</span>
+            <span className="text-label uppercase">{checkpoint ? t('ui.menu.continueRun') : locale === 'zh-Hans' ? '序章教学' : 'Story tutorial'}</span>
           </button>
+          {checkpoint && <button className="text-body text-white/70" onClick={() => {
+            if (window.confirm(locale === 'zh-Hans' ? '重新开始序章？' : 'Restart the story tutorial?')) void playStory(true);
+          }}>{locale === 'zh-Hans' ? '重新开始序章' : 'Restart tutorial'}</button>}
+          {story === 'error' && <p role="alert" className="text-body text-red-300">{locale === 'zh-Hans' ? '无法加载碧山，请重试。' : 'Could not load Bishan. Please retry.'}</p>}
           {import.meta.env.MODE !== 'itch' && (
             <a
               href="/?coop=1"

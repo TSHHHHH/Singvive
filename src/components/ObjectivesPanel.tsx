@@ -142,6 +142,7 @@ export function ObjectivesPanel({
         )}
         <button
           type="button"
+          data-guide="locate"
           onClick={onLocateEvac}
           disabled={!evacZoneName}
           className="mt-3 w-full rounded-lg border border-signal/40 py-2 text-body text-signal transition hover:bg-signal/10 disabled:cursor-not-allowed disabled:opacity-30"

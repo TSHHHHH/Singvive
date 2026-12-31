@@ -1,4 +1,5 @@
 import type { BleedLevel, BodyPartId, BodyParts, WoundKind } from './types';
+import { totalHp } from './survival';
 
 /**
  * Per-fight counters for the post-fight summary card.
@@ -54,6 +55,8 @@ export interface CombatTally {
   enemyRolls: number;
   /** Total body HP lost in the fight. */
   damageTaken: number;
+  /** Where the last blow landed and its total cost, including spill to other parts. */
+  lastHit?: { zone: BodyPartId; damage: number };
   infection: number;
 
   injuries: Partial<Record<BodyPartId, PartInjury>>;
@@ -156,6 +159,7 @@ export function tallyEnemyAction(
   const b = before[zone];
   const n = after[zone];
   const lost = Math.max(0, b.hp - n.hp);
+  const damage = Math.max(0, totalHp(before) - totalHp(after));
   const prev = t.injuries[zone] ?? { hits: 0, damage: 0 };
   const part: PartInjury = { ...prev, hits: prev.hits + 1, damage: prev.damage + lost };
   if (n.wound && WOUND_RANK[n.wound] > (b.wound ? WOUND_RANK[b.wound] : 0)) {
@@ -169,7 +173,8 @@ export function tallyEnemyAction(
   return {
     ...next,
     enemyHits: next.enemyHits + 1,
-    damageTaken: next.damageTaken + lost,
+    damageTaken: next.damageTaken + damage,
+    lastHit: { zone, damage },
     injuries: { ...t.injuries, [zone]: part },
   };
 }

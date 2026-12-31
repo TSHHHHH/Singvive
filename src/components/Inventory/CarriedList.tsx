@@ -165,13 +165,13 @@ export function CarriedList({
       }`}
     >
       {/* Header: title + total felt weight */}
-      <div className="mb-1.5 flex items-baseline justify-between gap-2">
+      <div className={`flex items-baseline justify-between gap-2 ${rows.length ? 'mb-1.5' : ''}`}>
         <span
           className="text-label uppercase tracking-widest text-white/50"
           {...tip(t('ui.inventory.carriedHint', { mult: LOOSE_WEIGHT_MULT }))}
         >
           {t('ui.inventory.loose')}
-          <span className="ml-1.5 tabular-nums text-white/30">{rows.length}</span>
+          <span className={`ml-1.5 tabular-nums ${rows.length ? 'text-amber-300' : 'text-white/40'}`}>{rows.length}</span>
         </span>
         <span className="text-micro tabular-nums text-white/60">
           {filtered && <span className="text-white/35">{fmtKg(shownKg)} / </span>}
@@ -247,9 +247,7 @@ export function CarriedList({
         </>
       )}
 
-      {rows.length === 0 ? (
-        <p className="text-micro text-white/30">{t('ui.inventory.looseEmpty')}</p>
-      ) : shown.length === 0 ? (
+      {rows.length === 0 ? null : shown.length === 0 ? (
         <p className="py-2 text-center text-micro text-white/30">
           {t('ui.inventory.carriedNoMatch')}{' '}
           <button

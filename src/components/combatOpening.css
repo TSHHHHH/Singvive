@@ -1,0 +1,19 @@
+@keyframes combat-interrupt {
+  from { transform: translateX(-6px); background-color: rgb(130 255 183 / 38%); }
+  35% { transform: translateX(3px); }
+  to { transform: translateX(0); }
+}
+
+.combat-interrupt {
+  animation: combat-interrupt 320ms ease-out;
+}
+
+@keyframes combat-recoil {
+  20% { transform: translateX(7px) rotate(14deg); }
+  55% { transform: translateX(-2px) rotate(-5deg); }
+  to { transform: none; }
+}
+
+.combat-recoil {
+  animation: combat-recoil 420ms ease-out;
+}

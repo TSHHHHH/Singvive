@@ -90,6 +90,7 @@ const server = await createServer({
 
 try {
   const combat = await server.ssrLoadModule('/src/game/combat.ts');
+  const opening = await server.ssrLoadModule('/src/game/combatOpening.ts');
   const inventory = await server.ssrLoadModule('/src/game/inventory.ts');
   const survival = await server.ssrLoadModule('/src/game/survival.ts');
   const { Rng } = await server.ssrLoadModule('/src/game/rng.ts');
@@ -108,6 +109,7 @@ try {
   };
 
   const toEnemy = (row) => ({
+    templateId: row.key.startsWith('human:') ? row.key.replace(':', '.') : row.key.split(':').at(-1),
     name: row.name,
     kind: row.kind === 'zombie' || row.kind === 'elite' ? 'zombie' : row.kind === 'animal' ? 'animal' : 'human',
     hp: row.hp,
@@ -153,6 +155,7 @@ try {
             let taken = 0;
             let pg = 0;
             let eg = 0;
+            let bonus = stanceId === 'guarded' ? undefined : opening.signatureFor(enemy);
             let t = 0;
             let actions = 0;
             let round = 1;
@@ -176,9 +179,11 @@ try {
                 if (res.hit) acc.pHits++;
                 hp = res.zombieHpAfter;
               } else {
-                eg = 0;
+                eg = opening.followUpGauge(bonus);
+                const attacker = opening.openingAttack(enemy, bonus);
+                bonus = undefined;
                 const res = combat.resolveEnemyAction(
-                  rng, pStats, { ...enemy, hp }, cond.weather, round, stance, terrain, energy,
+                  rng, pStats, { ...attacker, hp }, cond.weather, round, stance, terrain, energy,
                   attrs, [], eq, parts, 0,
                 );
                 acc.eSwings++;

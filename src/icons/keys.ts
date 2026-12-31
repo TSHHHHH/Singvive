@@ -309,6 +309,7 @@ export type IconName =
   | 'trait.handyman'
   | 'trait.sixth_sense'
   | 'trait.pack_rat'
+  | 'trait.efficient_packer'
   | 'trait.mule'
   | 'trait.light_pockets'
   | 'trait.deep_sleeper'
@@ -549,6 +550,7 @@ export const EMOJI_FALLBACK: Record<IconName, string> = {
   'trait.handyman': '🔧',
   'trait.sixth_sense': '👁️',
   'trait.pack_rat': '🎒',
+  'trait.efficient_packer': '📦',
   'trait.mule': '⚖️',
   'trait.light_pockets': '🪶',
   'trait.deep_sleeper': '🛏️',

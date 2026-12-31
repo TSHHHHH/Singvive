@@ -349,6 +349,7 @@ function RoomTile({
         e.stopPropagation();
         onPick();
       }}
+      data-room={unit.id}
       aria-pressed={selected}
       aria-label={roomTip}
       {...tip(roomTip)}
@@ -375,6 +376,8 @@ export function HdbLevelStrips({ phone }: { phone: boolean }) {
   const selUnit = useGame((s) => s.hdbSelUnit);
   const setSelUnit = useGame((s) => s.setHdbSelUnit);
   const hdbTravel = useGame((s) => s.hdbTravel);
+  const guided = useGame(s => !!s.prologue?.downstairs && !s.prologue.learned.leaveBlock);
+  const stairsReady = useGame(s => s.prologue?.learned.heat);
   const scout = useGame((s) => s.hdbScout);
   const reducedMotion = useReducedMotion();
   const diceOn = useSetting('diceFx') !== 'off' && !reducedMotion;
@@ -470,7 +473,7 @@ export function HdbLevelStrips({ phone }: { phone: boolean }) {
         const bandLabel = msgOr(`ui.hdb.heatBand.${band.label}.label`, band.label, undefined, locale);
         const theme = revealed ? themeChip(hdb, level, locale) : null;
         const heatTip = heatTipLines(heat, t, locale).join('\n');
-        const canGo = !busy && canTravelTo(hdb, level);
+        const canGo = !busy && canTravelTo(hdb, level) && (!guided || (stairsReady && level === 1));
         const hovered = hoverRow === level;
         const units = f.units;
         const left = units.filter((u) => u.available && u.state !== 'cleared').length;
@@ -548,6 +551,7 @@ export function HdbLevelStrips({ phone }: { phone: boolean }) {
                 </span>
               )}
               <span
+                data-guide={level === 1 ? 'groundNumber' : undefined}
                 className={`w-full rounded-sm border px-1 py-1 text-center tabular-nums ${phone ? 'text-plate' : 'text-title'} ${
                   here
                     ? 'border-signal/70 text-signal'
@@ -564,13 +568,14 @@ export function HdbLevelStrips({ phone }: { phone: boolean }) {
               {here && <PlayerPin size={phone ? 'xs' : 'sm'} />}
             </div>
 
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className={`flex min-w-0 flex-1 flex-col gap-2 ${guided && canGo ? 'pointer-events-none' : ''}`}>
               <div className={`flex min-w-0 flex-wrap items-center gap-2 ${phone ? 'text-micro' : 'text-body'}`}>
                 {revealed ? (
                   <span className="flex min-w-0 flex-1 items-center gap-1.5">
                     <button
                       type="button"
                       className="flex min-w-0 shrink items-center gap-1.5 rounded-sm py-1 uppercase outline-offset-2 focus-visible:outline focus-visible:outline-1 focus-visible:outline-signal"
+                      data-guide={here ? 'landingHeat' : undefined}
                       aria-label={heatTip}
                       {...tip(heatTip, { placement: 'top' })}
                       onClick={(e) => e.stopPropagation()}

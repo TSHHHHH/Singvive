@@ -147,6 +147,7 @@ import {
   packGridForBag,
   addToCarry,
   arrangeOrLoose,
+  sortBackpack,
   carrySlot,
   isCarried,
   LOOSE,
@@ -458,22 +459,15 @@ import {
 } from './hdbDungeon';
 import {
   effectiveDanger,
-  emitNoisePulse,
-  prunePulses,
-  type NoisePulse,
 } from './noise';
 import {
-  activityPressure, BASE_ACTIVITY_PRESSURE, exploreActivity,
-  freshActivity, normalizeActivity, pruneActivity, type ActivityEvent, type ActivityState,
+  raiseHeat, BASE_ACTIVITY_PRESSURE, exploreActivity, type MajorAction,
+  freshActivity, normalizeActivity, pruneActivity, type ActivityState,
 } from './activity';
-import {
-  addDisturbance, disturbanceAt, disturbanceSpec, quietDisturbance,
-  type Disturbance, type DisturbanceKind,
-} from './disturbance';
-
-let zoneCounter = 0;
-import { buildStreetScene, STREET_ZONE } from './streetScenes';
+import type { DisturbanceKind } from './disturbance';
+import { buildStreetScene } from './streetScenes';
 import { t } from '../i18n/t';
+import { INTERVENTION_COST, followUpGauge, openingAction, openingAttack, openingThreat } from './combatOpening';
 import { itemName } from '../i18n/display';
 import { ANTIBIOTIC_COVER_HOURS, applyAntibiotics, applyCare, isOpenWound, canCareWithItem, careForItem, chooseCareTarget, CARE_MINUTES, recoverySupportMultiplier, type CareAction } from './woundCare';
 import { activeLocale } from './eventCopy';
@@ -495,6 +489,8 @@ import {
   restoreEvacuation,
 } from './goal';
 import { travelAnimDurationMs } from '../ui/travelMotion';
+import { BISHAN, BRADDELL, FLAT, LEGACY_FLAT, NEIGHBOUR, SHOP, PHARMACY, storyBlock, storySites, storyLoot, type Gift, type Lesson, type Prologue } from './prologue';
+import { currentLesson, onStoryRoute, storyDestination } from '../prologue/story';
 
 const SCAVENGE_RADIUS = 1500;
 const DANGER_DEPLETE = 0.7;
@@ -574,6 +570,12 @@ export interface TravelAnim {
 }
 
 interface State {
+  prologue: Prologue | null;
+  startPrologue: (restart?: boolean) => Promise<boolean>;
+  storyNext: (cursor: number) => void;
+  storyGift: (gift: Gift) => void;
+  storyLearn: (lesson: 'planner' | 'locate' | 'heat') => void;
+  resumeSnapshot: (run: SavedRun) => void;
   phase: GamePhase;
 
   character: Character | null;
@@ -660,8 +662,6 @@ interface State {
   tunnelSeq: number;
   /** The one swap the camp you're standing in will offer. @see ghostOffer */
   tunnelOffer: { kind: 'trader'; wantDefId: string; giveDefId: string } | null;
-  /** Live noise rings for the map to draw. */
-  noisePulses: NoisePulse[];
   activity: ActivityState;
   /** A predecessor's ghost waiting to be resolved at this spot. */
   ghostOffer: { kind: 'trader'; wantDefId: string; giveDefId: string } | null;
@@ -853,6 +853,7 @@ interface State {
   /** Drop a loose item into the bag at (x, y); anything it lands on is bumped out to loose. */
   packReplacing: (uid: string, x: number, y: number, rotated: boolean) => boolean;
   rotateItem: (uid: string) => void;
+  sortBackpack: () => void;
   transferItem: (uid: string, toContainer: string) => void;
   equipItem: (uid: string, slot: keyof Equipment) => void;
   unequipItem: (slot: keyof Equipment) => void;
@@ -881,6 +882,7 @@ interface State {
 
   /** Advance the initiative track by `dtSeconds` of fight time. */
   combatTick: (dtSeconds: number) => void;
+  combatInterrupt: () => void;
   /** Freeze / unfreeze the track mid-fight. */
   combatTogglePause: () => void;
   /** Pick a playback rate from COMBAT_SPEEDS. */
@@ -919,8 +921,8 @@ interface State {
   hdbLeave: () => void;
 
   // --- noise & legacy ---
-  /** Leave a one-shot disturbance zone (defaults to where you stand). */
-  disturb: (kind: DisturbanceKind, at?: { lat: number; lng: number }) => void;
+  investigateActivity: (id: string) => void;
+  disturb: (kind: DisturbanceKind) => void;
   acceptGhostTrade: () => void;
   declineGhostTrade: () => void;
 
@@ -949,6 +951,24 @@ function totalGameHour(day: number, hour: number): number {
  * second gameplay store. Persist mapping lives in persistRun.ts; hour ticks
  * on locations live in locationClock.ts.
  */
+// Ordinary block visits resume outside. The lesson must resume on the same landing.
+// Search sessions are transient, so reopen the door if the wrench wasn't collected.
+// Keep the only weapon within reach until the player learns to equip it.
+function needsLessonWrench(p: Prologue | null, defId: string) {
+  return defId === 'pipe_wrench' && p?.downstairs && !p.learned.equip && currentLesson(p) === 'equip';
+}
+
+function restoreStoryBlock(run: SavedRun): HdbDungeon | null {
+  const p = run.prologue;
+  if (!p?.downstairs || p.learned.leaveBlock || run.currentPositionId !== FLAT) return null;
+  const block = run.hdbBlocks?.[FLAT];
+  if (!block) return null;
+  if (currentLesson(p) === 'equip' && !p.learned.equip && !countOf(run.items, 'pipe_wrench')) {
+    return updateUnit(block, block.currentLevel, NEIGHBOUR, { state: 'unexplored' });
+  }
+  return block;
+}
+
 export const useGame = create<State>((set, get) => {
   const pushLog = (
     text: string,
@@ -1353,11 +1373,19 @@ export const useGame = create<State>((set, get) => {
    * Snapshot the run. Call sites stay `persist()` so actions stay explicit.
    * The write is debounced (≥5 s) and OSM outlines are stripped — see persistRun.ts.
    */
+  const learn = (lesson: Lesson) => {
+    const p = get().prologue;
+    if (!p || p.learned[lesson]) return;
+    set({ prologue: { ...p, learned: { ...p.learned, [lesson]: true } } });
+    persist();
+  };
+
   const persist = () => {
     schedulePersist(() => {
       const s = get();
-      if (!s.character || !s.spawn || s.phase === 'menu') return;
+      if (!s.character || !s.spawn || s.phase !== 'game') return;
       const run: SavedRun = {
+        ...(s.prologue && { prologue: s.prologue }),
         character: s.character,
         seed: s.seed,
         spawn: s.spawn,
@@ -1408,11 +1436,7 @@ export const useGame = create<State>((set, get) => {
     });
   };
 
-  const pressureFn = () => {
-    const s = get();
-    const now = totalGameHour(s.day, s.hour);
-    return (lat: number, lng: number) => activityPressure(s.activity, lat, lng, now);
-  };
+  const pressureFn = () => (_lat: number, _lng: number) => BASE_ACTIVITY_PRESSURE;
 
   // Each zone on the walk gets one check. A pass slips past it with no
   // consequence; the zones that catch the survivor stay in the risk and are
@@ -1440,59 +1464,27 @@ export const useGame = create<State>((set, get) => {
     Object.assign(risk, repriceTrekRisk(risk, risk.hazards.filter((z) => caught.has(z.id)), wet));
   };
 
-  /** Danger points the strongest disturbance adds over a site right now. */
-  const disturbanceOver = (loc: LocationState): number => {
+  const heatCurrentSite = (kind: DisturbanceKind) => {
     const s = get();
+    const id = s.currentPositionId;
+    if (!id || !s.locations[id] || onStoryRoute(s.prologue)) return;
     const now = totalGameHour(s.day, s.hour);
-    // A car alarm pulling everything toward it buys one quiet search here.
-    const cover = s.activity.cover;
-    if (cover && cover.locationId === loc.id && cover.until > now) return 0;
-    return disturbanceAt(s.activity.zones ?? [], loc.lat, loc.lng, now)?.danger ?? 0;
-  };
-  /**
-   * Leave a one-shot disturbance zone. Night keeps it longer, rain shrinks it
-   * (disturbance.ts). The map gets its burst ring either way; the timeline
-   * hears about it only when a new zone appears, not when a fight refreshes one.
-   */
-  const placeDisturbance = (
-    kind: DisturbanceKind,
-    at?: { lat: number; lng: number },
-    opts: { silent?: boolean } = {},
-  ): Disturbance => {
-    const s = get();
-    const now = totalGameHour(s.day, s.hour);
-    const weather = weatherKindFor(s.seed, s.day);
-    const spec = disturbanceSpec(kind, {
-      night: timeOfDay(s.hour) === 'night',
-      wet: weather === 'rain' || weather === 'thunderstorm',
-    });
-    const pos = at ?? s.currentPos;
-    zoneCounter += 1;
-    const placed = addDisturbance(s.activity.zones ?? [], {
-      id: `zone-${Math.round(now * 60)}-${zoneCounter}`, kind,
-      lat: pos.lat, lng: pos.lng, radiusM: spec.radiusM, danger: spec.danger,
-      createdAt: now, expiresAt: now + spec.hours,
-    }, now);
-    set({
-      activity: { ...s.activity, zones: placed.zones },
-      noisePulses: [...prunePulses(s.noisePulses),
-        emitNoisePulse(pos.lat, pos.lng, spec.radiusM, spec.danger)].slice(-24),
-    });
-    if (placed.created && !opts.silent) {
-      pushLog(t(`ui.disturbance.made.${kind}`, {
-        m: spec.radiusM, h: Math.round(spec.hours * 10) / 10,
-      }, activeLocale()), 'bad');
-    }
+    const loud = kind === 'gunshot' || kind === 'shotgun' || kind === 'barricade';
+    set({ activity: raiseHeat(s.activity, id, now, loud ? 2 : 1) });
     persist();
-    return placed.zone;
   };
 
-  // Noise reaches a site only through its disturbance bonus, and only once.
-  const siteDanger = (loc: LocationState) => effectiveDanger(loc, disturbanceOver(loc));
+  const siteDanger = (loc: LocationState) => effectiveDanger(loc);
 
   const endRun = (cause: Exclude<DeathCause, null>) => {
     cancelPersist();
     const s = get();
+    if (s.prologue) {
+      clearRun(true);
+      set({ phase: 'death', deathCause: cause, escaped: false, finalScore: 0,
+        combat: null, _combatRng: null, pendingEvent: null, pendingSearch: null, tunnel: null });
+      return;
+    }
     const score = computeScore(
       s.day,
       s.kills,
@@ -1545,6 +1537,11 @@ export const useGame = create<State>((set, get) => {
   const winRun = () => {
     cancelPersist();
     const s = get();
+    if (s.prologue) {
+      clearRun(true);
+      set({ phase: 'death', deathCause: null, escaped: true, finalScore: 0 });
+      return;
+    }
     const loot = Math.round(totalLootValue(s.items) * (1 + lootValueMod()));
     const score = computeScore(s.day, s.kills, loot) + computeEvacBonus(s.day, EVAC_SCORE_BONUS);
     const highScores = addHighScore({
@@ -2178,7 +2175,8 @@ export const useGame = create<State>((set, get) => {
       s.raidMode?.locationId === locationId &&
       !!s.raidMode.mode;
     const street = isStreetLootPoi(loc.category);
-    const loot = raiding
+    const scripted = s.prologue && storyLoot(locationId);
+    const loot = scripted ?? (raiding
       ? rollFactionRaidLoot(
           lootRng,
           loc.category,
@@ -2199,7 +2197,7 @@ export const useGame = create<State>((set, get) => {
             POI_CONFIG[loc.category].richness,
             lootMod + perceptionBonus,
             { guaranteeFind: true },
-          );
+          ));
 
     // Depletion tracks site size (search charges), not category richness —
     // richness only decides rolls-per-charge on legacy / non-street paths.
@@ -2245,6 +2243,7 @@ export const useGame = create<State>((set, get) => {
       updated.lastSeen = snapshot(updated);
       set({ locations: { ...s2.locations, [locationId]: updated } });
       bumpStats({ poisSearched: 1 });
+      noticeActivity(exhausted ? 'clear' : 'search');
       pushLog(flavor('searchEmpty', { name: loc2.name }), 'info');
       checkSearchClue(locationId);
       persist();
@@ -2391,6 +2390,9 @@ export const useGame = create<State>((set, get) => {
 
     set({ items, pendingSearch: working });
     settleSearchSite(working, charge);
+    if (mode === 'complete' && !working.settled && working.spendCharges && !working.hdbUnit) {
+      noticeActivity(get().locations[working.locationId]?.exhausted ? 'clear' : 'search');
+    }
 
     const haulLoot: LootStack[] = [];
     for (const slot of working.slots) {
@@ -2418,7 +2420,20 @@ export const useGame = create<State>((set, get) => {
 
     applyPracticeXp('scavenging', PRACTICE_XP.searchComplete);
     set({ pendingSearch: null });
-    if (mode === 'complete' && working.spendCharges && !working.hdbUnit) checkSearchClue(working.locationId);
+    if (get().prologue?.downstairs && working.hdbUnit?.unitId === NEIGHBOUR && get().hdb && onStoryRoute(get().prologue)) {
+      const { hdb, items } = get();
+      if (hdb && !countOf(items, 'pipe_wrench')) {
+        set({ hdb: updateUnit(hdb, hdb.currentLevel, NEIGHBOUR, { state: 'scouted' }) });
+      }
+    } else if (!working.hdbUnit && get().prologue && storyLoot(working.locationId)) {
+      if (mode === 'complete' && [FLAT, LEGACY_FLAT].includes(working.locationId)) learn('search');
+      if (mode === 'complete' && working.locationId === PHARMACY) learn('receipt');
+      // Leaving an essential find behind must not strand the story.
+      const loc = get().locations[working.locationId];
+      if (mode === 'abort' || leftover.length) {
+        set({ locations: { ...get().locations, [loc.id]: { ...loc, exhausted: false, looted: false, remainingSearches: 1 } } });
+      }
+    } else if (mode === 'complete' && working.spendCharges && !working.hdbUnit) checkSearchClue(working.locationId);
     if (working.raiding) {
       const after = get().locations[working.locationId];
       if (after?.exhausted) set({ raidMode: null });
@@ -2601,7 +2616,7 @@ export const useGame = create<State>((set, get) => {
    * has almost nothing, which is the whole reason they picked a fight over a
    * bottle of water.
    */
-  const startLonerCombat = (locationId: string, kind: LonerKind) => {
+  const startLonerCombat = (locationId: string, kind: LonerKind, streetIncident: boolean) => {
     const s = get();
     const loc = s.locations[locationId];
     const rng = new Rng(s.seed).fork(`loner:${loc.id}:${s.day}:${Math.round(s.hour)}`);
@@ -2616,7 +2631,7 @@ export const useGame = create<State>((set, get) => {
       over: false,
       outcome: null,
       playerHpSnapshot: totalHp(s.bodyParts),
-      context: { locationId, grantOnFlee: false, drops },
+      context: { locationId, grantOnFlee: false, drops, streetIncident },
       selectedStance: 'guarded',
       terrain: terrainForCategory(loc.category),
       awaitingStance: true,
@@ -2639,6 +2654,15 @@ export const useGame = create<State>((set, get) => {
     const s = get();
     const loc = s.locations[locationId];
     if (!loc) return;
+
+    if (s.prologue && storyLoot(locationId)) {
+      if (locationId === SHOP && !s.prologue.learned.contact) {
+        startZombieCombat(locationId, true, { danger: 1 });
+      } else {
+        resolveSearch(locationId, false);
+      }
+      return;
+    }
 
     // ---- faction hub: no scavenging ------------------------------------
     if (loc.factionId) {
@@ -2721,7 +2745,6 @@ export const useGame = create<State>((set, get) => {
       standing: s.factionStanding,
       pressure: pressureFn()(loc.lat, loc.lng),
       lastKind: clock.lastKind,
-      disturbance: disturbanceOver(loc),
     });
 
     if (event) {
@@ -2801,7 +2824,8 @@ export const useGame = create<State>((set, get) => {
     const s = get();
     const band = timeOfDay(s.hour);
     const traits = s.character?.traitIds ?? [];
-    return searchAmbushChance({
+    const covered = s.activity.cover?.locationId === loc.id && s.activity.cover.until > totalGameHour(s.day, s.hour);
+    return (covered ? .5 : 1) * searchAmbushChance({
       danger: siteDanger(loc),
       band,
       weatherMod: weatherEncounterMod(weatherKindFor(s.seed, s.day)),
@@ -2933,7 +2957,9 @@ export const useGame = create<State>((set, get) => {
     }
     // `lootMod` already carries the whole risk ladder — barricaded door, unit
     // type, height. Adding it to the base a second time double-counted it.
-    const loot = rollLoot(rng, table, 2 + lootMod, lootMod);
+    const loot = s.prologue?.downstairs && onStoryRoute(s.prologue) && unitId === NEIGHBOUR
+      ? [{ defId: 'pipe_wrench', count: 1 }]
+      : rollLoot(rng, table, 2 + lootMod, lootMod);
     // A door nobody else could get through is the one thing behind which gear
     // is still in working order. This is the payoff for the noise and the time.
     const bias = Math.max(0, Math.min(1, lootMod / 5));
@@ -2994,7 +3020,7 @@ export const useGame = create<State>((set, get) => {
     const g = get();
     if (!g.hdb) return;
     set({ hdb: tripAlarm(g.hdb, level, unitId) });
-    placeDisturbance('hdb_alarm', g.currentPos, { silent: true });
+    heatCurrentSite('hdb_alarm');
     pushLog(
       how === 'door'
         ? `The door gives and an alarm starts screaming in ${label}. Every landing hears it (+${ROOM_EVENTS.alarm.heat} heat).`
@@ -3042,7 +3068,7 @@ export const useGame = create<State>((set, get) => {
     set({ hdb: next });
     if (noise > 0) {
       pushLog(`You force ${unit.label}. The sound carries.`, 'bad', undefined, undefined, unitLogScope);
-      placeDisturbance(entry === 'barricaded' ? 'barricade' : 'door');
+      heatCurrentSite(entry === 'barricaded' ? 'barricade' : 'door');
     } else {
       pushLog(`You slip into ${unit.label} without touching the frame.`, 'info', undefined, undefined, unitLogScope);
     }
@@ -3190,7 +3216,7 @@ export const useGame = create<State>((set, get) => {
     } catch {
       return; // no bake, no expansion — the caller falls back to a bare station
     }
-    if (!raw?.length) return;
+    if (!raw?.length || get().seed !== s.seed || !get().spawn) return;
     raw = filterWalkablePois(raw);
     if (!raw.length) return;
 
@@ -3206,6 +3232,7 @@ export const useGame = create<State>((set, get) => {
       const id = loc.category === 'waypoint' ? `${loc.id}@${tag}` : loc.id;
       // Anything already in the world keeps whatever state it has earned.
       if (merged[id]) continue;
+      if (s.prologue && loc.mrtStationId && merged['mrt/' + loc.mrtStationId]) continue;
       merged[id] = { ...loc, id };
       newIds.push(id);
       added += 1;
@@ -3228,12 +3255,14 @@ export const useGame = create<State>((set, get) => {
    * yields the same danger/faction for newly added sites.
    */
   const ensureWorldAround = async (lat: number, lng: number) => {
-    if (!get().spawn) return;
+    if (!get().spawn || onStoryRoute(get().prologue)) return;
     const key = expandCellKey(lat, lng);
     if (get().expandedCells.includes(key) || expandingCells.has(key)) return;
     expandingCells.add(key);
+    const seed = get().seed;
     try {
       await expandWorldAround(lat, lng, `expand:${key}`);
+      if (get().seed !== seed || !get().spawn) return;
       const cells = get().expandedCells;
       if (!cells.includes(key)) {
         set({ expandedCells: [...cells, key] });
@@ -3399,6 +3428,7 @@ export const useGame = create<State>((set, get) => {
       });
       discoverLocation(to.id);
       recognizeSurroundings();
+      noticeActivity('arrive');
       const arrivalSeed = get().seed;
       void ensureWorldAround(to.lat, to.lng).then(() => {
         if (get().seed !== arrivalSeed || get().currentPositionId !== to.id) return;
@@ -3717,59 +3747,46 @@ export const useGame = create<State>((set, get) => {
     return true;
   };
 
-  // Walking somewhere can stumble into a street scene. The roll's rate limits
-  // live in activity.ts; the scene itself is staged once arrival has settled.
-  const noticeActivity = (from: { lat: number; lng: number }): ActivityEvent | null => {
+  const noticeActivity = (action: MajorAction) => {
     const s = get();
-    const loc = s.currentPositionId ? s.locations[s.currentPositionId] : null;
-    if (!loc) return null;
-    const now = totalGameHour(s.day, s.hour);
+    const site = s.currentPositionId ? s.locations[s.currentPositionId] : null;
+    if (!site || s.tunnel || onStoryRoute(s.prologue) || s.phase !== 'game') return;
     const activity = exploreActivity(s.activity, {
-      seed: s.seed, ...s.currentPos, now,
-      distanceM: haversine(from.lat, from.lng, s.currentPos.lat, s.currentPos.lng),
-      weather: weatherKindFor(s.seed, s.day),
-      category: loc.category,
-      disturbed: disturbanceOver(loc) > 0,
+      action, site, locations: s.locations, seed: s.seed, now: totalGameHour(s.day, s.hour),
+      weather: weatherKindFor(s.seed, s.day), night: timeOfDay(s.hour) === 'night',
+      traitMod: sumTraitMod(s.character?.traitIds ?? [], 'encounterChanceMod'),
     });
-    if (activity === s.activity) return null;
+    if (activity === s.activity) return;
     set({ activity });
-    const event = activity.event;
-    return event && event.id !== s.activity.event?.id ? event : null;
+    const scene = activity.events.find(e => !s.activity.events.some(old => old.id === e.id));
+    if (scene) {
+      const locale = activeLocale();
+      pushLog(t('ui.heat.notice', { name: s.locations[scene.locationId].name,
+        what: t(`ui.heat.${scene.kind}`, undefined, locale) }, locale), 'info');
+    }
+    persist();
   };
 
-  /**
-   * Put a street scene in front of the player: its disturbance goes down first
-   * (the alarm is already ringing), then the same card and dice as a doorway.
-   */
-  const stageStreetScene = (scene: ActivityEvent, locId: string) => {
+  const investigateActivity = (id: string) => {
     const s = get();
+    const scene = s.activity.events.find(e => e.id === id);
+    if (!scene || scene.expiresAt <= totalGameHour(s.day, s.hour) || s.currentPositionId !== scene.locationId
+      || s.phase !== 'game' || s.travelAnim || s.combat || s.pendingEvent || s.pendingSearch || s.hdb || s.tunnel) return;
+    const locId = scene.locationId;
     const loc = s.locations[locId];
-    if (!loc || s.combat || s.pendingEvent || s.pendingSearch || s.hdb || s.tunnel) return;
+    if (!loc) return;
     const rng = new Rng(s.seed).fork(`street:${scene.id}`);
-    const zoneKind = STREET_ZONE[scene.kind];
-    let zoneId: string | null = null;
-    if (zoneKind) {
-      let at = { lat: loc.lat, lng: loc.lng };
-      if (zoneKind === 'gunfire') {
-        // Somebody else's fight, a few streets over — not at your feet.
-        const bearing = rng.next() * Math.PI * 2;
-        const dist = 250 + rng.next() * 150;
-        at = {
-          lat: loc.lat + (dist * Math.cos(bearing)) / 111_320,
-          lng: loc.lng + (dist * Math.sin(bearing)) / (111_320 * Math.cos((loc.lat * Math.PI) / 180)),
-        };
-      }
-      zoneId = placeDisturbance(zoneKind, at, { silent: true }).id;
-    }
     const event = buildStreetScene(scene.kind, rng.fork('scene'), loc, {
       day: s.day,
       time: timeOfDay(s.hour),
       weather: weatherKindFor(s.seed, s.day),
       standing: s.factionStanding,
       locale: activeLocale(),
-    }, zoneId);
+    }, locId);
     pushLog(event.tell, 'bad', undefined, undefined, siteLogScope(locId));
-    set({ pendingEvent: { locationId: locId, event }, _eventRng: rng.fork('resolve') });
+    set({ activity: { ...s.activity, events: s.activity.events.filter(e => e.id !== id) },
+      pendingEvent: { locationId: locId, event }, _eventRng: rng.fork('resolve') });
+    persist();
   };
 
   const arriveAt = (locId: string) => {
@@ -3801,7 +3818,12 @@ export const useGame = create<State>((set, get) => {
     );
     discoverLocation(loc.id);
     recognizeSurroundings();
-    const scene = noticeActivity({ lat: anim.fromLat, lng: anim.fromLng });
+    if (arr.prologue && loc.id === SHOP) learn('shop');
+    if (arr.prologue && loc.id === BISHAN && !arr.prologue.learned.station) {
+      learn('station');
+      set({ items: addToCarry(get().items, 'painkillers', 1).items });
+    }
+    noticeActivity('arrive');
 
     // Pull in the bake cell under this site so the frontier past it fills with
     // undiscovered "?" as you push toward distant objectives.
@@ -3851,7 +3873,7 @@ export const useGame = create<State>((set, get) => {
     }
 
     // Did a previous run end on this doorstep? Something is still here.
-    if (resolveGhost(loc2)) return;
+    if (!s2.prologue && resolveGhost(loc2)) return;
 
     // Arrival ends here, at the frontage. Going inside is a separate decision
     // the survivor has to actually make — which is what gives the doorway its
@@ -3867,7 +3889,6 @@ export const useGame = create<State>((set, get) => {
         'info',
       );
     }
-    if (scene) stageStreetScene(scene, loc.id);
     persist();
   };
 
@@ -3954,6 +3975,88 @@ export const useGame = create<State>((set, get) => {
 
   return {
     phase: 'menu',
+    prologue: null,
+    startPrologue: async (restart = false) => {
+      const saved = !restart && loadRun(true);
+      const [net] = await Promise.all([loadMrtNetwork(), ensureZonesLoaded().catch(() => undefined)]);
+      if (!net) return false;
+      if (get().phase !== 'menu') return false;
+      if (saved) {
+        get().resumeSnapshot(saved);
+        return true;
+      }
+      const bishan = net.byId.get('CC15');
+      const braddell = net.byId.get('NS18');
+      if (!bishan || !braddell) return false;
+      const locations = storySites(activeLocale() === 'zh-Hans');
+      const { lat, lng, name } = locations[FLAT];
+      const spawn = { lat, lng, name };
+      const seed = randomSeed();
+      for (const station of [bishan, braddell]) {
+        const site = makeStationLocation(new Rng(seed), spawn, station);
+        locations[site.id] = { ...site, factionId: null, isFactionRevealed: true };
+      }
+      for (const id of [SHOP, PHARMACY, BISHAN]) locations[id].identified = true;
+      get().commitCharacter({ name: 'Kor', traitIds: [],
+        attributes: { strength: 6, dexterity: 6, endurance: 6, perception: 5, wits: 5 } });
+      set({
+        phase: 'game', prologue: { cursor: 0, learned: {}, downstairs: true }, seed, spawn, locations,
+        currentPositionId: FLAT, currentPos: { lat, lng }, exploredArea: [],
+        expandedCells: [], hour: 14 + 37 / 60,
+        meters: { ...initialMeters(), thirst: 20, hunger: 32 },
+        evacZoneId: null, evacDeadline: null, evacCooldownUntil: null,
+        outposts: {}, usedFallback: false, worldLoading: false, worldError: null,
+      });
+      discoverLocation(FLAT);
+      recognizeSurroundings();
+      // The surrounding city opens when the player chooses to keep playing.
+      persist();
+      return true;
+    },
+    storyNext: (cursor) => {
+      const p = get().prologue;
+      if (!p || p.cursor !== cursor) return;
+      const next = { ...p, cursor: cursor + 1 };
+      if (p.downstairs && currentLesson(next) === 'equip') {
+        const { locations } = get();
+        const hdb = storyBlock(locations[FLAT], activeLocale() === 'zh-Hans');
+        set({ prologue: next, hdb, hdbSelUnit: null, hdbScout: null,
+          locations: { ...locations, [FLAT]: { ...locations[FLAT], category: 'residential', name: hdb.name } } });
+      } else if (p.downstairs && currentLesson(p) === 'equip' && get().hdb) {
+        const block = get().hdb!;
+        set({ prologue: next, hdb: addHeat(block, 30, block.currentLevel), hdbSelUnit: null });
+      } else {
+        set({ prologue: next });
+      }
+      if (onStoryRoute(p) && !onStoryRoute(next)) {
+        const { currentPos, seed } = get();
+        void ensureWorldAround(currentPos.lat, currentPos.lng).then(() => {
+          if (get().seed === seed && get().phase === 'game') recognizeSurroundings();
+        });
+      }
+      persist();
+    },
+    storyLearn: (lesson) => {
+      const s = get();
+      if (!s.prologue || s.prologue.learned[lesson]) return;
+      if (lesson === 'heat' && (!s.hdb || currentLesson(s.prologue) !== 'heat')) return;
+      if (lesson === 'locate' && !s.evacZoneId) return;
+      if (lesson === 'planner') {
+        set({ evacZoneId: BRADDELL, evacCooldownUntil: null,
+          evacDeadline: totalGameHour(s.day, s.hour) + evacWindowHours(true, s.day) });
+      }
+      learn(lesson);
+    },
+    storyGift: (gift) => {
+      const s = get();
+      if (!s.prologue || s.prologue.gift || !s.prologue.learned.treat) return;
+      const item = gift === 'share' ? 'water_bottle' : gift === 'help' ? 'improvised_bandage' : null;
+      if (item && !countOf(s.items, item)) return;
+      if (gift === 'help' && advanceTime(10 / 60)) return;
+      if (item) consumeBackpackItem(item);
+      set({ prologue: { ...s.prologue, gift } });
+      learn('rahim');
+    },
     character: null,
     seed: '',
     spawn: null,
@@ -3998,7 +4101,6 @@ export const useGame = create<State>((set, get) => {
     tunnel: null,
     tunnelSeq: 0,
     tunnelOffer: null,
-    noisePulses: [],
         activity: freshActivity(),
     ghostOffer: null,
     pendingEvent: null,
@@ -4265,6 +4367,9 @@ export const useGame = create<State>((set, get) => {
 
     travel: (locationId) => {
       const s = get();
+      const scripted = onStoryRoute(s.prologue);
+      if (scripted && (s.hdb || locationId === s.currentPositionId ||
+        locationId !== storyDestination(s.prologue, s.items.some(i => i.defId === 'pipe_wrench')))) return;
       const loc = s.locations[locationId];
       if (!loc || s.combat || s.pendingEvent || s.pendingSearch || s.travelAnim) return;
       if (s.meters.energy <= 0) {
@@ -4338,7 +4443,7 @@ export const useGame = create<State>((set, get) => {
       );
 
       const encRng = new Rng(now.seed).fork(`road:${loc.id}:${now.day}:${Math.round(now.hour)}`);
-      checkHazardZones({ lat: loc.lat, lng: loc.lng }, risk, encRng, isWetWeather(weather));
+      if (!scripted) checkHazardZones({ lat: loc.lat, lng: loc.lng }, risk, encRng, isWetWeather(weather));
       set({ meters: { ...s.meters, energy: quote.remainingEnergy } });
       if (advanceTime((est.travelMin / 60) * vegOnRoute.travelMult, undefined, false, true, 0)) return;
       bumpStats({ distanceM: dist });
@@ -4356,29 +4461,31 @@ export const useGame = create<State>((set, get) => {
       });
 
       let travelFindLog: { text: string; tone: 'good' | 'info' } | null = null;
-      if (outcome.ambush) {
-        roadAmbush = {
-          locationId: loc.id,
-          danger: outcome.ambush.danger,
-          hazard: outcome.ambush.hazard,
-          forest: vegOnRoute.patches.length > 0,
-          habitat: habitatAt(loc.lat, loc.lng),
-          floodwater: risk.hazards.some((z) => z.kind === 'floodwater'),
-        };
-      } else if (
-        risk.hazards.some((z) => z.kind === 'floodwater') &&
-        encRng.chance(FLOODWATER_ANIMAL_CHANCE)
-      ) {
-        roadAmbush = {
-          locationId: loc.id,
-          danger: Math.round(loc.currentDanger),
-          hazard: 'wildlife_water',
-          forest: vegOnRoute.patches.length > 0,
-          habitat: 'water',
-          floodwater: false,
-        };
-      } else if (outcome.travelFind === 'road') {
-        travelFindLog = applyTravelFind(encRng, 'road', loc.name);
+      if (!scripted) {
+        if (outcome.ambush) {
+          roadAmbush = {
+            locationId: loc.id,
+            danger: outcome.ambush.danger,
+            hazard: outcome.ambush.hazard,
+            forest: vegOnRoute.patches.length > 0,
+            habitat: habitatAt(loc.lat, loc.lng),
+            floodwater: risk.hazards.some((z) => z.kind === 'floodwater'),
+          };
+        } else if (
+          risk.hazards.some((z) => z.kind === 'floodwater') &&
+          encRng.chance(FLOODWATER_ANIMAL_CHANCE)
+        ) {
+          roadAmbush = {
+            locationId: loc.id,
+            danger: Math.round(loc.currentDanger),
+            hazard: 'wildlife_water',
+            forest: vegOnRoute.patches.length > 0,
+            habitat: 'water',
+            floodwater: false,
+          };
+        } else if (outcome.travelFind === 'road') {
+          travelFindLog = applyTravelFind(encRng, 'road', loc.name);
+        }
       }
 
       // Vegetation stretches the real-time glide slightly so slow ground reads.
@@ -4400,8 +4507,8 @@ export const useGame = create<State>((set, get) => {
           'good',
         );
       }
-      if (applyCrossingOutcome(outcome, encRng, risk.hazards.length > 0)) return;
-      if (risk.hazards.length > 0) pushCrossingLog(
+      if (!scripted && applyCrossingOutcome(outcome, encRng, risk.hazards.length > 0)) return;
+      if (!scripted && risk.hazards.length > 0) pushCrossingLog(
         { kind: 'resolved', woundHp: outcome.woundHp, infectionDelta: outcome.infectionDelta, intercepted: !!roadAmbush, extraMinutes: Math.round(outcome.extraHours * 60) },
         roadAmbush || outcome.woundHp > 0 || outcome.infectionDelta > 0 ? 'bad' : 'info');
       if (travelFindLog) pushLog(travelFindLog.text, travelFindLog.tone);
@@ -4529,6 +4636,7 @@ export const useGame = create<State>((set, get) => {
     // worse option — no loot, no stash, no roof, and the hazard field bites.
     trek: (lat, lng) => {
       const s = get();
+      if (onStoryRoute(s.prologue)) return;
       if (s.combat || s.pendingEvent || s.pendingSearch || s.travelAnim) return;
       if (s.meters.energy <= 0) {
         pushLog(flavor('tooTired'), 'bad');
@@ -4678,6 +4786,7 @@ export const useGame = create<State>((set, get) => {
 
     tunnelEnterRoute: (stationIds) => {
       const s = get();
+      if (onStoryRoute(s.prologue)) return;
       const from = s.currentPositionId ? s.locations[s.currentPositionId] : null;
       if (!from || s.combat || s.pendingEvent || s.tunnel || s.hdb) return;
       if (pinnedByLoad(loadOf(s))) return;
@@ -5627,7 +5736,7 @@ export const useGame = create<State>((set, get) => {
 
       const fightOut = (foe?: LonerKind, opts?: { pendingRaid?: 'sneak' | 'force' }) => {
         if (foe) {
-          startLonerCombat(pe.locationId, foe);
+          startLonerCombat(pe.locationId, foe, ev.kind.startsWith('street_'));
         } else if (ev.factionId) {
           startHumanCombat(pe.locationId, ev.factionId, false, {
             pendingRaid: opts?.pendingRaid,
@@ -5711,13 +5820,13 @@ export const useGame = create<State>((set, get) => {
             return true;
           }
           case 'disturb':
-            placeDisturbance(e.kind);
+            heatCurrentSite(e.kind);
             return true;
           case 'quiet': {
             const cur = get();
-            const zones = quietDisturbance(cur.activity.zones ?? [], e.zoneId);
-            if (zones !== cur.activity.zones) {
-              set({ activity: { ...cur.activity, zones } });
+            const heat = cur.activity.heat.filter(h => h.locationId !== e.zoneId);
+            if (heat.length !== cur.activity.heat.length) {
+              set({ activity: { ...cur.activity, heat } });
               pushLog(t('ui.disturbance.quieted', undefined, activeLocale()), 'good');
             }
             return true;
@@ -5734,7 +5843,8 @@ export const useGame = create<State>((set, get) => {
             if (gun && canFireHolstered(cur.equipment)) {
               set({ equipment: { ...cur.equipment,
                 firearm: { ...gun, loadedRounds: Math.max(0, (gun.loadedRounds ?? 0) - 1) } } });
-              placeDisturbance(gun.defId === 'shotgun' ? 'shotgun' : 'gunshot');
+              heatCurrentSite(gun.defId === 'shotgun' ? 'shotgun' : 'gunshot');
+              noticeActivity('shot');
             }
             return true;
           }
@@ -5884,6 +5994,7 @@ export const useGame = create<State>((set, get) => {
       }
       bumpStats({ nightsSlept: 1 });
 
+      noticeActivity(outcome.hours >= 6 ? 'sleep' : 'rest');
       // you slept here — your knowledge of THIS place stays current
       const posId = get().currentPositionId;
       if (posId) discoverLocation(posId);
@@ -6012,6 +6123,7 @@ export const useGame = create<State>((set, get) => {
           : consumeOne(s.items, uid);
         set({ bodyParts: parts, items,
           lastCare: { partId: target, action: care, sequence: (s.lastCare?.sequence ?? 0) + 1 } });
+        if (s.prologue?.learned.contact && target === 'leftArm' && parts.leftArm.bleed === 'none') learn('treat');
         applyPracticeXp('medicine', PRACTICE_XP.healUse);
         pushLog(t(`ui.care.result.${care}`, { part: t(`ui.body.parts.${target}`) }), 'good');
         advanceTime(CARE_MINUTES[care] / 60);
@@ -6263,6 +6375,8 @@ export const useGame = create<State>((set, get) => {
           bodyParts: newBodyParts,
           items: consumeOne(s.items, uid),
         });
+        if (s.prologue && def.id === 'water_bottle') learn('drink');
+        if (s.prologue && def.id === 'snacks') learn('eat');
         persist();
       }
     },
@@ -6275,6 +6389,7 @@ export const useGame = create<State>((set, get) => {
         isCarried(c) ||
         c === TEMP_STASH ||
         (c === s.currentPositionId && !s.tunnel);
+      if (!isCarried(container) && needsLessonWrench(s.prologue, inst.defId)) return false;
       // Location stash only while standing there (and not mid-tunnel); temp + pack always ok.
       if (!allowed(container) || !allowed(inst.container)) return false;
       const def = itemDef(inst.defId);
@@ -6312,10 +6427,21 @@ export const useGame = create<State>((set, get) => {
       persist();
     },
 
+    sortBackpack: () => {
+      const s = get();
+      if (!s.character || (s.combat && !s.combat.over)) return;
+      const ids = s.character.traitIds;
+      if (!hasTraitFlag(ids, 'canSortBackpack')) return;
+      const grid = packGridForBag(sumTraitMod(ids, 'gridWidthBonus'), s.equipment.bag);
+      set({ items: sortBackpack(grid, s.items) });
+      persist();
+    },
+
     transferItem: (uid, toContainer) => {
       const s = get();
       const inst = s.items.find((i) => i.uid === uid);
       if (!inst || inst.container === toContainer) return;
+      if (!isCarried(toContainer) && needsLessonWrench(s.prologue, inst.defId)) return;
       const allowed =
         isCarried(toContainer) ||
         toContainer === TEMP_STASH ||
@@ -6355,6 +6481,7 @@ export const useGame = create<State>((set, get) => {
       const s = get();
       const inst = s.items.find((i) => i.uid === uid);
       if (!inst) return;
+      if (needsLessonWrench(s.prologue, inst.defId)) return;
       // The hoarder can't make themselves let go of anything.
       if (hasTraitFlag(s.character!.traitIds, 'cannotDropItems')) {
         pushLog(`You can't bring yourself to leave the ${itemDef(inst.defId).name} behind.`, 'bad');
@@ -6411,6 +6538,7 @@ export const useGame = create<State>((set, get) => {
       }
       const made = addToCarry(items, recipe.outputDefId, recipe.outputCount, undefined, craftedPrep(recipe, inputs, context));
       set({ items: made.items });
+      if (s.prologue && recipeId === 'bandages') learn('craft');
       applyPracticeXp('trades', PRACTICE_XP.craft);
       persist();
       return { loose: made.loose };
@@ -6691,6 +6819,7 @@ export const useGame = create<State>((set, get) => {
       }
 
       set({ items: nextItems, equipment: nextEquip });
+      if (s.prologue && inst.defId === 'pipe_wrench') learn('equip');
       persist();
     },
 
@@ -6818,6 +6947,7 @@ export const useGame = create<State>((set, get) => {
 
     hdbEnter: () => {
       const s = get();
+      if (onStoryRoute(s.prologue)) return;
       const loc = s.currentPositionId ? s.locations[s.currentPositionId] : null;
       if (!loc || s.combat || s.pendingEvent || s.pendingSearch || s.hdb) return;
       if (loc.category !== 'residential' || !isVerifiedHdb(loc.id, loc.lat, loc.lng)) return;
@@ -6891,7 +7021,13 @@ export const useGame = create<State>((set, get) => {
       }
       scoutHdbRoom(unitId, false);
       const read = currentFloor(get().hdb!).units.find((u) => u.id === unitId) ?? unit;
-      resolveHdbDoor(unitId, breachOutcome(get().hdb!, read, level), unit.entry);
+      const outcome = breachOutcome(get().hdb!, read, level);
+      if (s.prologue?.downstairs && onStoryRoute(s.prologue)) {
+        if (unitId !== NEIGHBOUR || currentLesson(s.prologue) !== 'equip') return;
+        outcome.encounterChance = 0;
+        outcome.heat = 0;
+      }
+      resolveHdbDoor(unitId, outcome, unit.entry);
     },
 
     hdbPick: (unitId) => {
@@ -6940,6 +7076,8 @@ export const useGame = create<State>((set, get) => {
       const s = get();
       if (hdbBusy() || !s.hdb || !s.character) return;
       const from = s.hdb.pos.level;
+      const scripted = onStoryRoute(s.prologue);
+      if (scripted && (level !== 1 || currentLesson(s.prologue) !== 'descend')) return;
       if (!canTravelTo(s.hdb, level)) return;
       const load = loadOf(s);
       const plan = travelPlan(s.hdb, from, level, load.stairMult);
@@ -6949,6 +7087,12 @@ export const useGame = create<State>((set, get) => {
       const g = get();
       if (!g.hdb || !g.character) return;
       const d = g.hdb;
+      if (scripted) {
+        // Same stairs and time cost. The bicycle scene replaces the random encounter.
+        set({ hdb: moveTo(d, level), hdbSelUnit: null });
+        learn('descend');
+        return;
+      }
       const attrs = g.character.attributes;
       // A fight stops you on that landing: the pin and the storey band go there
       // now; the combat resume marks it visited and sweeps it.
@@ -7213,6 +7357,7 @@ export const useGame = create<State>((set, get) => {
 
     hdbLeave: () => {
       const s = get();
+      if (onStoryRoute(s.prologue) && currentLesson(s.prologue) !== 'leaveBlock') return;
       if (!s.hdb || s.combat || s.pendingEvent) return;
       if (s.pendingSearch) {
         pushLog('Finish or leave the unit search before you walk out.', 'info');
@@ -7231,15 +7376,17 @@ export const useGame = create<State>((set, get) => {
         hdbScout: null,
         hdbBlocks: g.hdb ? { ...g.hdbBlocks, [blockId]: g.hdb } : g.hdbBlocks,
       });
+      if (onStoryRoute(s.prologue)) learn('leaveBlock');
       pushLog('You step back out onto the void deck.', 'info', undefined, undefined, leaveScope);
       persist();
     },
 
     // ------------------------------------------------------ noise & legacy --
 
-    disturb: (kind, at) => {
+    investigateActivity,
+    disturb: (kind) => {
       if (get().phase !== 'game') return;
-      placeDisturbance(kind, at);
+      heatCurrentSite(kind);
     },
 
     acceptGhostTrade: () => {
@@ -7340,6 +7487,25 @@ export const useGame = create<State>((set, get) => {
       }
     },
 
+
+    combatInterrupt: () => {
+      const s = get();
+      const c = s.combat;
+      if (!c || s.meters.energy < INTERVENTION_COST) return;
+      const action = openingAction(c, c.locationId ? s.locations[c.locationId]?.category : undefined);
+      if (!action) return;
+      const text = t('ui.combat.opening.used', {
+        action: t(`ui.combat.opening.${action}`, undefined, activeLocale()),
+        cost: INTERVENTION_COST,
+      }, activeLocale());
+      set({
+        meters: { ...s.meters, energy: s.meters.energy - INTERVENTION_COST },
+        combat: {
+          ...c, opening: 'interrupted', enemyGauge: 0,
+          log: [...c.log, { round: c.round, tone: 'good', text }],
+        },
+      });
+    },
 
     combatTogglePause: () => {
       const s = get();
@@ -7511,10 +7677,6 @@ export const useGame = create<State>((set, get) => {
             set({ equipment, combat: next });
             if (res.hit) applyPracticeXp('shooting', PRACTICE_XP.firearmShot);
           }
-          if (res.applyGunshotDanger && res.gunshotIntensity > 0) {
-            // Every gun is loud. One fight is one zone: later shots refresh it.
-            placeDisturbance(res.gunshotIntensity > 1 ? 'shotgun' : 'gunshot');
-          }
           if (res.timeCostHours > 0) advanceTime(res.timeCostHours);
           return;
         }
@@ -7592,10 +7754,12 @@ export const useGame = create<State>((set, get) => {
       }
 
       // --- the enemy's turn ---
+      const threat = openingThreat(c);
+      const bonus = stance.id === 'guarded' ? undefined : threat;
       const res = resolveEnemyAction(
         s._combatRng,
         pStats,
-        c.zombie,
+        openingAttack(c.zombie, bonus),
         weather,
         round,
         stance,
@@ -7637,7 +7801,14 @@ export const useGame = create<State>((set, get) => {
       };
       const { equipment, notes } = applyWear(s.equipment, 0, res.armorWear, res.wearSlot);
       const dead = checkDeath(meters, bodyParts) !== null;
-      const log = [...c.log, ...res.log, ...notes.map((text) => ({ round, tone: 'bad' as const, text }))];
+      const log = [...c.log];
+      if (threat) {
+        log.push({
+          round, tone: bonus ? 'enemy' : 'good',
+          text: t(`ui.combat.opening.${bonus ?? 'guarded'}`, undefined, activeLocale()),
+        });
+      }
+      log.push(...res.log, ...notes.map((text) => ({ round, tone: 'bad' as const, text })));
       const impactId = (c.impact?.id ?? 0) + 1;
       const impact = dead
         ? { id: impactId, side: 'player' as const, kind: 'death' as const }
@@ -7657,7 +7828,8 @@ export const useGame = create<State>((set, get) => {
         round,
         log,
         acting: 'enemy' as const,
-        enemyGauge: enemyGauge - GAUGE_FULL,
+        opening: 'spent' as const,
+        enemyGauge: enemyGauge - GAUGE_FULL + followUpGauge(bonus),
         playerGauge: Math.min(playerGauge, GAUGE_FULL),
         impact,
         firstHitTaken,
@@ -7843,7 +8015,19 @@ export const useGame = create<State>((set, get) => {
         return;
       }
       set({ combat: null, _combatRng: null, phase: 'game' });
+      if (!s.tunnel && !context.wilds) {
+        const fired = (s.combat.tally?.shots ?? 0) > 0;
+        heatCurrentSite(fired ? 'gunshot' : 'loud');
+        noticeActivity(fired ? 'shot' : 'fight');
+      }
 
+      if (s.prologue && locationId === SHOP && !s.prologue.learned.contact && !context.roadAmbush) {
+        const arm = s.bodyParts.leftArm;
+        set({ prologue: { ...s.prologue, fled: outcome === 'flee' },
+          bodyParts: { ...s.bodyParts, leftArm: { ...arm, hp: Math.max(0, arm.hp - 4),
+            bleed: arm.bleed === 'major' ? 'major' : 'minor', bleedHours: 4, wound: 'cut', dressing: 'none' } } });
+        learn('contact');
+      }
       // grant human drops on a win
       if (outcome === 'win' && context.drops?.length) {
         let items = get().items;
@@ -7963,7 +8147,7 @@ export const useGame = create<State>((set, get) => {
         } else {
           pushLog('You break contact empty-handed — still inside, still hunted.', 'info');
         }
-      } else if (outcome === 'win') {
+      } else if (outcome === 'win' && !context.streetIncident) {
         resolveSearch(locationId!, false);
       } else if (outcome === 'flee') {
         if (context.grantOnFlee) resolveSearch(locationId!, true);
@@ -7976,8 +8160,10 @@ export const useGame = create<State>((set, get) => {
 
     resetToMenu: () => {
       flushPersist();
-        set({
+      set({
         phase: 'menu',
+        prologue: null,
+        exploredArea: [],
         character: null,
         spawn: null,
         locations: {},
@@ -8000,7 +8186,6 @@ export const useGame = create<State>((set, get) => {
         tunnel: null,
         tunnelSeq: 0,
         tunnelOffer: null,
-        noisePulses: [],
         activity: freshActivity(),
         ghostOffer: null,
         pendingEvent: null,
@@ -8030,7 +8215,7 @@ export const useGame = create<State>((set, get) => {
      */
     abandonRun: () => {
       cancelPersist();
-      clearRun();
+      clearRun(!!get().prologue);
       get().resetToMenu();
     },
 
@@ -8038,7 +8223,9 @@ export const useGame = create<State>((set, get) => {
 
     continueRun: () => {
       const run = loadRun();
-      if (!run) return;
+      if (run) get().resumeSnapshot(run);
+    },
+    resumeSnapshot: (run) => {
       // Zones must be ready for vegetation soft-cost (and walkability) before
       // the first trek — don't wait on the MRT fetch.
       void ensureZonesLoaded().catch(() => {
@@ -8063,6 +8250,7 @@ export const useGame = create<State>((set, get) => {
       );
       set({
         phase: 'game',
+        prologue: run.prologue ?? null,
         character: run.character,
         seed: run.seed,
         explorationLeads: normalizeExplorationLeads(run.explorationLeads, run.locations),
@@ -8093,13 +8281,15 @@ export const useGame = create<State>((set, get) => {
         groundZeroId: null,
         hordeLevel: BASE_ACTIVITY_PRESSURE * 100,
         ...restoreEvacuation(run),
+        ...(run.prologue && !run.prologue.learned.planner && { evacCooldownUntil: null }),
         escaped: false,
         travelAnim: null,
         worldLoading: false,
         worldError: null,
         combat: null,
         _combatRng: null,
-        hdb: null,
+        hdb: restoreStoryBlock(run),
+        hdbSelUnit: null,
         hdbScout: null,
         hdbBlocks: run.hdbBlocks ?? {},
         // Unlike a block, a tunnel run resumes exactly where it stopped. The
@@ -8108,7 +8298,6 @@ export const useGame = create<State>((set, get) => {
         tunnel: resumableTunnel(run.tunnel),
         tunnelSeq: run.tunnelSeq ?? 0,
         tunnelOffer: null,
-        noisePulses: [],
         activity: normalizeActivity(run.activity, totalGameHour(run.day, run.hour)),
         ghostOffer: null,
         pendingEvent: null,

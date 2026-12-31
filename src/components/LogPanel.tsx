@@ -69,8 +69,6 @@ export function LogPanel({
   // exactly like a pending event — see EncounterPrompt.
   const awaitingStance = useGame((s) => !!s.combat?.awaitingStance);
 
-  const hour = useGame((s) => s.hour);
-  const activityEvent = useGame((s) => s.activity.event);
 
   const viewId = useSetting('logView');
   const clock = useClockFormat();
@@ -105,10 +103,7 @@ export function LogPanel({
   const recent =
     mode.count === Infinity ? chronological : chronological.slice(Math.max(0, total - mode.count));
   // Keep an optional live choice reachable even in Latest mode or across midnight.
-  const now = (day - 1) * 24 + hour;
-  const liveActivityId = activityEvent && !activityEvent.resolved && activityEvent.expiresAt > now ? activityEvent.id : null;
-  const extra = log.filter((e) => e.activityEvent && (e.activityEvent.id === liveActivityId
-    || e.activityEvent.id === activityFocus?.id) && !recent.includes(e)).reverse();
+  const extra = log.filter((e) => e.activityEvent && e.activityEvent.id === activityFocus?.id && !recent.includes(e)).reverse();
   const shown = [...extra, ...recent].sort((a, b) => a.id - b.id);
   const hiddenCount = total - shown.filter((e) => e.day === day).length;
   const empty = shown.length === 0;

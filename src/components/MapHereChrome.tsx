@@ -28,6 +28,7 @@ export function MapHereChrome({
   evacDisabled,
   onOpenLog,
   onOpenHere,
+  firstSearch = false,
   onSearch,
   onOpenStash,
   onEvac,
@@ -38,6 +39,7 @@ export function MapHereChrome({
   evacDisabled?: boolean;
   onOpenLog: () => void;
   onOpenHere?: () => void;
+  firstSearch?: boolean;
   onSearch?: () => void;
   onOpenStash?: () => void;
   onEvac?: () => void;
@@ -73,6 +75,7 @@ export function MapHereChrome({
     >
       <button
         type="button"
+        hidden={firstSearch}
         onClick={onOpenLog}
         className="w-full border-b border-white/10 px-2.5 py-1.5 text-left"
         aria-label={t('ui.mapHere.openLog')}
@@ -100,6 +103,7 @@ export function MapHereChrome({
         <div className="flex items-center gap-2 px-2.5 py-1.5">
           <button
             type="button"
+            data-guide="here"
             onClick={onOpenHere}
             className="flex min-w-0 flex-1 items-center gap-2 text-left"
             aria-label={t('ui.mapHere.openLocation', { name: sel.name })}
@@ -128,6 +132,7 @@ export function MapHereChrome({
             <>
               <button
                 type="button"
+                data-guide="search"
                 onClick={onSearch}
                 disabled={!occupied && !!sel.exhausted}
                 {...tip(primaryTitle)}
@@ -138,6 +143,7 @@ export function MapHereChrome({
               </button>
               <button
                 type="button"
+                hidden={firstSearch}
                 onClick={onOpenStash}
                 {...tip(t('ui.mapHere.openStash'))}
                 aria-label={t('ui.mapHere.openStash')}

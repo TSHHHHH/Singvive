@@ -57,7 +57,7 @@ export function SettingControl({
               type="button"
               onClick={() => onChange(opt.value)}
               aria-pressed={active}
-              className={`rounded border px-2.5 py-1 text-body transition ${
+              className={`rounded border px-2.5 py-1 text-body transition lg:min-h-10 lg:min-w-14 lg:px-4 min-[2200px]:min-h-12 ${
                 active
                   ? 'border-signal bg-signal/15 text-signal'
                   : 'border-white/10 bg-white/5 text-white/60 hover:border-white/30'
@@ -94,7 +94,7 @@ export function SettingRow({
       <div className="text-read font-semibold">
         {labelFor ? <label htmlFor={labelFor}>{label}</label> : label}
       </div>
-      {description && <div className="text-body text-white/40">{description}</div>}
+      {description && <div className="text-body text-white/40 lg:text-white/60">{description}</div>}
     </div>
   );
 

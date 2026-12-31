@@ -135,7 +135,7 @@ export function SearchSessionNode({
 
   const headerInner = (
     <>
-      <span className="inline-flex items-center gap-1.5 font-semibold text-concrete-50">
+      <span data-guide="searching" className="inline-flex items-center gap-1.5 font-semibold text-concrete-50">
         {title}
         {onOpenGuide && <GuideInfoButton topic="loot" onOpen={onOpenGuide} />}
       </span>
@@ -179,6 +179,7 @@ export function SearchSessionNode({
         {foundCount > 0 && (
           <button
             type="button"
+            data-guide="take"
             key={`take-all-${denyFlash}`}
             onClick={() => {
               if (takeAllFound()) return;

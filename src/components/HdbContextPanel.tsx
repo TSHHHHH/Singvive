@@ -70,6 +70,7 @@ export function HdbContextPanel({
   variant?: 'full' | 'compact';
 }) {
   const { locale, t } = useT();
+  const guided = useGame(s => !!s.prologue?.downstairs && !s.prologue.learned.leaveBlock);
   const hdb = useGame((s) => s.hdb);
   const character = useGame((s) => s.character);
   const items = useGame((s) => s.items);
@@ -344,6 +345,7 @@ export function HdbContextPanel({
         {sel.state !== 'breached' && (
           <button
             type="button"
+            data-guide="breach"
             onClick={() => hdbBreach(sel.id)}
             disabled={busy}
             className={BTN.primary}
@@ -431,11 +433,11 @@ export function HdbContextPanel({
           {head}
           {sel ? (
             <>
-              {scoutLedger}
+              {!guided && scoutLedger}
               {doorButtons}
             </>
           ) : (
-            levelHint
+            !guided && levelHint
           )}
           {landingActions}
         </PlaceStack>

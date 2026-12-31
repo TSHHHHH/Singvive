@@ -38,7 +38,8 @@ export function DeathScreen() {
       resetToMenu: s.resetToMenu,
     })),
   );
-  const { t } = useT();
+  const { t, locale } = useT();
+  const inStory = useGame(s => !!s.prologue);
   const mult = scoreDayMult(day);
   const [world, setWorld] = useState<OnlineScore[] | null | undefined>(undefined);
   const [worldStatus, setWorldStatus] = useState<WorldStatus>('pending');
@@ -46,6 +47,7 @@ export function DeathScreen() {
   const [rank, setRank] = useState<number | undefined>(undefined);
 
   useEffect(() => {
+    if (inStory) return;
     let cancelled = false;
     const key = submitDedupeKey(seed, finalScore, escaped);
 
@@ -83,7 +85,7 @@ export function DeathScreen() {
     return () => {
       cancelled = true;
     };
-  }, [character?.name, day, deathCause, escaped, finalScore, kills, seed]);
+  }, [character?.name, day, deathCause, escaped, finalScore, kills, seed, inStory]);
 
   const localRows = highScores.slice(0, 5).map((h) => ({
     name: h.name,
@@ -121,6 +123,9 @@ export function DeathScreen() {
           {day > 1 && t('ui.death.scoreMultiplier', { mult: mult.toFixed(1) })}
         </p>
 
+        {inStory ? <p className="mt-3 text-body text-white/60">
+          {locale === 'zh-Hans' ? '序章教学不计分。你的生存存档保持不变。' : 'The prologue is unranked. Your survival save is unchanged.'}
+        </p> : <>
         <p className="mt-3 text-body text-white/40">{statusCopy(worldStatus, rank, t)}</p>
 
         {localRows.length > 0 && (
@@ -149,6 +154,7 @@ export function DeathScreen() {
           )}
         </div>
 
+        </>}
         <button
           onClick={resetToMenu}
           className="mt-8 rounded-sm bg-signal/80 px-8 py-3 font-bold text-black hover:bg-signal"
